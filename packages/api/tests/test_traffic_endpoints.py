@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import FastAPI
@@ -54,6 +54,8 @@ async def test_traffic_summary_returns_snapshot_envelope(async_client, monkeypat
     monkeypatch.setattr(
         traffic_repo, "list_decode_rate_latest", fake_list_decode_rate_latest
     )
+    # fixture rows use fixed timestamps; keep them inside the stale window
+    monkeypatch.setattr(traffic.settings, "traffic_decode_site_stale_seconds", 10**9)
 
     response = await async_client.get("/api/v1/traffic/summary")
     assert response.status_code == 200
@@ -209,3 +211,45 @@ async def test_traffic_endpoints_use_configured_default_instance(
     response = await async_client.get(f"{path}?instance_id=other")
     assert response.status_code == 200
     assert seen == ["other"]
+
+
+@pytest.mark.anyio
+async def test_traffic_summary_skips_stale_decode_sites(async_client, monkeypatch):
+    now = datetime.now(UTC)
+
+    def row(sys_num, sys_name, updated_at):
+        return {
+            "sys_num": sys_num,
+            "sys_name": sys_name,
+            "decoderate_pct": 100.0,
+            "decoderate_interval_s": 3.0,
+            "control_channel_hz": 771568750,
+            "updated_at": updated_at,
+        }
+
+    decode_rows = [
+        row(0, "PRWC-G", now - timedelta(seconds=5)),
+        row(2, "AZWINS-WT", now - timedelta(seconds=30)),
+        # left over from an old trunk-recorder config: weeks without an update
+        row(3, "AZWINS-WT", now - timedelta(days=22)),
+        row(4, "MCSO-WT", now - timedelta(seconds=601)),
+        # no timestamp: can't judge staleness, keep it
+        row(5, "NO-TS", None),
+    ]
+
+    async def fake_list_decode_rate_latest(pool, *, instance_id):
+        return decode_rows
+
+    monkeypatch.setattr(
+        traffic_repo, "list_decode_rate_latest", fake_list_decode_rate_latest
+    )
+    monkeypatch.setattr(traffic.settings, "traffic_decode_site_stale_seconds", 600)
+
+    response = await async_client.get("/api/v1/traffic/summary")
+    assert response.status_code == 200
+    sites = response.json()["payload"]["decode_sites"]
+    assert sorted((s["sys_num"], s["sys_name"]) for s in sites) == [
+        (0, "PRWC-G"),
+        (2, "AZWINS-WT"),
+        (5, "NO-TS"),
+    ]
