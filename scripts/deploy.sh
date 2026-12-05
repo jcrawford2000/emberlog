@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
-# Deploy emberlog-web to the home k8s (Raspberry Pi) cluster.
+# Deploy an Emberlog component (web or api) to the home k8s (Raspberry Pi) cluster.
 #
 # Builds the ARM image natively on the build host (sparrow), pushes it to ghcr.io,
-# then bumps the image tag in the home overlay and pushes to main. Argo CD
-# (auto-sync on main) rolls it out; this script waits for the rollout.
+# then bumps the image tag in the component's home overlay and pushes to main.
+# Argo CD (auto-sync on main) rolls it out; this script waits for the rollout.
 #
 # Order matters: the image is pushed BEFORE the tag bump lands on main, so Argo
 # never points at an image that doesn't exist.
 #
 # Usage:
-#   packages/web/scripts/deploy.sh [VERSION] [--dry-run]
+#   scripts/deploy.sh <web|api> [VERSION] [--dry-run]
 #
+#   web|api    which component to deploy
 #   VERSION    new image tag, e.g. 0.2.2 (default: patch bump of the current tag on main)
 #   --dry-run  run every check and print the plan; build, push and commit nothing
 #
@@ -20,18 +21,17 @@ set -euo pipefail
 
 BUILD_HOST="${BUILD_HOST:-sparrow}"
 BUILD_DIR="${BUILD_DIR:-~/development/emberlog}"
-IMAGE="ghcr.io/jcrawford2000/emberlog-web"
-OVERLAY="packages/web/k8s/overlays/home/kustomization.yaml"
 NAMESPACE="emberlog"
-DEPLOYMENT="emberlog-web"
 ROLLOUT_TIMEOUT="${ROLLOUT_TIMEOUT:-600s}"
 
+COMPONENT=""
 VERSION=""
 DRY_RUN=0
 for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY_RUN=1 ;;
     -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+    web|api) COMPONENT="$arg" ;;
     *) VERSION="$arg" ;;
   esac
 done
@@ -39,6 +39,15 @@ done
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 remote() { ssh -o BatchMode=yes "$BUILD_HOST" "set -euo pipefail; cd $BUILD_DIR; $*"; }
+
+[ -n "$COMPONENT" ] || die "usage: scripts/deploy.sh <web|api> [VERSION] [--dry-run]"
+
+# Each component: packages/<name> holds the Dockerfile, its home overlay sets the
+# image tag, and the k8s Deployment / Argo app are both named emberlog-<name>.
+CONTEXT="packages/$COMPONENT"
+IMAGE="ghcr.io/jcrawford2000/emberlog-$COMPONENT"
+OVERLAY="$CONTEXT/k8s/overlays/home/kustomization.yaml"
+DEPLOYMENT="emberlog-$COMPONENT"
 
 # --- 1. Build host checkout: clean, on main, up to date ------------------------
 log "Updating $BUILD_HOST:$BUILD_DIR"
@@ -60,10 +69,10 @@ fi
 [ "$VERSION" != "$CURRENT" ] || die "version $VERSION is already the deployed tag"
 
 TAG="$IMAGE:$VERSION"
-log "Deploying $CURRENT -> $VERSION  ($TAG)"
+log "Deploying $COMPONENT $CURRENT -> $VERSION  ($TAG)"
 
 # --- 2. Registry checks ------------------------------------------------------------
-# The package is public, so an anonymous lookup tells us whether the tag exists.
+# The packages are public, so an anonymous lookup tells us whether the tag exists.
 REPO_PATH="${IMAGE#ghcr.io/}"
 ANON_TOKEN="$(curl -fsS "https://ghcr.io/token?scope=repository:$REPO_PATH:pull" | sed 's/.*"token":"\([^"]*\)".*/\1/')"
 TAG_STATUS="$(curl -s -o /dev/null -w '%{http_code}' \
@@ -96,7 +105,7 @@ fi
 
 # --- 3. Build and push the ARM image ---------------------------------------------
 log "Building $TAG on $BUILD_HOST (native arm64)"
-remote "cd packages/web && docker build --network host --no-cache -t $TAG ."
+remote "cd $CONTEXT && docker build --network host --no-cache -t $TAG ."
 log "Pushing $TAG"
 remote "docker push $TAG"
 
@@ -105,7 +114,7 @@ log "Bumping $OVERLAY to $VERSION"
 remote "
   sed -i 's/^\\( *newTag: *\\).*\$/\\1\"$VERSION\"/' $OVERLAY
   git add $OVERLAY
-  git commit --quiet -m 'chore: bump web version to $VERSION'
+  git commit --quiet -m 'chore: bump $COMPONENT version to $VERSION'
   git push --quiet
   echo \"pushed \$(git log --oneline -1)\"
 "
@@ -114,7 +123,7 @@ remote "
 log "Waiting for Argo CD to roll out $TAG"
 deadline=$((SECONDS + 300))
 until [ "$(kubectl -n "$NAMESPACE" get deploy "$DEPLOYMENT" -o jsonpath='{.spec.template.spec.containers[0].image}')" = "$TAG" ]; do
-  [ "$SECONDS" -lt "$deadline" ] || die "Argo hasn't applied $TAG after 5 min; check the emberlog-web app in Argo CD"
+  [ "$SECONDS" -lt "$deadline" ] || die "Argo hasn't applied $TAG after 5 min; check the $DEPLOYMENT app in Argo CD"
   sleep 10
 done
 kubectl -n "$NAMESPACE" rollout status "deploy/$DEPLOYMENT" --timeout="$ROLLOUT_TIMEOUT"
