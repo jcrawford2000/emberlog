@@ -1,4 +1,4 @@
-import { Building2, Clock, Radio, Search, Tags, Truck, X } from 'lucide-react';
+import { Building2, Clock, Radio, Search, SlidersHorizontal, Tags, Truck, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { agencyRange, ALL_CITIES, cityOfUnit, citiesOfIncident, unitNumber } from '../units';
 import {
@@ -20,6 +20,8 @@ interface DispatchFiltersProps {
   incidents: DispatchIncident[];
   resultCount: number;
   onChange: (next: DispatchFiltersState) => void;
+  /** Phones: show only search + a "Filters" toggle until expanded. */
+  collapsible?: boolean;
 }
 
 const TIME_OPTIONS: { value: DispatchTimeFilter; label: string }[] = [
@@ -45,8 +47,15 @@ function byUnitNumber(left: string, right: string): number {
   return (unitNumber(left) ?? Number.MAX_SAFE_INTEGER) - (unitNumber(right) ?? Number.MAX_SAFE_INTEGER);
 }
 
-export function DispatchFilters({ filters, incidents, resultCount, onChange }: DispatchFiltersProps) {
+export function DispatchFilters({
+  filters,
+  incidents,
+  resultCount,
+  onChange,
+  collapsible = false,
+}: DispatchFiltersProps) {
   const [openPopover, setOpenPopover] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const [cityQuery, setCityQuery] = useState('');
   const [unitQuery, setUnitQuery] = useState('');
 
@@ -92,6 +101,7 @@ export function DispatchFilters({ filters, incidents, resultCount, onChange }: D
     chips.push({ key: 'time', label: 'Time', value: timeLabel });
   }
   const hasFilters = Boolean(filters.q.trim()) || chips.length > 0;
+  const collapsed = collapsible && !expanded;
 
   const clearAll = () =>
     onChange({
@@ -134,7 +144,7 @@ export function DispatchFilters({ filters, incidents, resultCount, onChange }: D
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
-        <label className="relative min-w-60 flex-1">
+        <label className="relative min-w-0 flex-1 basis-48">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/45" aria-hidden />
           <input
             className="w-full rounded-lg border border-white/20 bg-white/5 py-2 pl-9 pr-3 text-sm text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-safety/70"
@@ -144,6 +154,33 @@ export function DispatchFilters({ filters, incidents, resultCount, onChange }: D
           />
         </label>
 
+        {collapsible ? (
+          <button
+            type="button"
+            className={[
+              'inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition',
+              chips.length > 0
+                ? 'border-safety/60 bg-safety/15 text-orange-100'
+                : 'border-white/20 bg-white/5 text-white/85',
+            ].join(' ')}
+            aria-expanded={expanded}
+            onClick={() => {
+              setExpanded(!expanded);
+              setOpenPopover(null);
+            }}
+          >
+            <SlidersHorizontal className="h-4 w-4" aria-hidden />
+            Filters
+            {chips.length > 0 ? (
+              <span className="grid h-5 min-w-5 place-items-center rounded-full bg-safety px-1 text-[11px] font-extrabold text-black">
+                {chips.length}
+              </span>
+            ) : null}
+          </button>
+        ) : null}
+
+        {/* display:contents keeps the popovers in the same flex row; hidden while collapsed */}
+        <div className={collapsed ? 'hidden' : 'contents'}>
         <FilterPopover
           id="time"
           label={<span className="inline-flex items-center gap-2"><Clock className="h-4 w-4" />{filters.time === 'all' ? 'Time' : timeLabel}</span>}
@@ -255,9 +292,16 @@ export function DispatchFilters({ filters, incidents, resultCount, onChange }: D
             ))}
           </div>
         </FilterPopover>
+        </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      {collapsed ? (
+        <div className="mt-2 text-xs text-white/55">
+          {resultCount} of {incidents.length} incidents
+        </div>
+      ) : null}
+
+      <div className={collapsed ? 'hidden' : 'mt-3 flex flex-wrap items-center gap-2'}>
         {DISPATCH_CATEGORIES.map((category) => {
           const selected = filters.categories.includes(category);
           return (

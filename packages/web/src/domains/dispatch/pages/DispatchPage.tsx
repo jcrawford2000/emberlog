@@ -1,8 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, ArrowUp } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { fetchDispatchIncident } from '../api';
 import { DispatchFilters } from '../components/DispatchFilters';
 import { IncidentDetail } from '../components/IncidentDetail';
 import { IncidentFeed } from '../components/IncidentFeed';
 import { useDispatchIncidents } from '../hooks/useDispatchIncidents';
+import { useIsDesktop } from '../hooks/useIsDesktop';
 import { citiesOfIncident } from '../units';
 import { categoryOfIncidentType, type DispatchCategory } from '../categories';
 import {
@@ -156,20 +160,21 @@ function KpiStrip({ incidents, nowMs }: { incidents: DispatchIncident[]; nowMs: 
   const top = topCategory(incidentsLastHour);
 
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+    // phones: one swipeable row instead of four stacked full-width cards
+    <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:grid md:grid-cols-2 md:gap-4 md:overflow-visible md:px-0 md:pb-0 xl:grid-cols-4 [&>*]:min-w-[9.5rem] [&>*]:flex-none [&>*]:snap-start md:[&>*]:min-w-0">
       <div className="card-surface p-4">
         <div className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Incidents · 1h</div>
-        <div className="mt-2 text-3xl font-extrabold">{incidentsLastHour.length}</div>
+        <div className="mt-2 text-2xl md:text-3xl font-extrabold">{incidentsLastHour.length}</div>
         <div className="mt-1 text-sm text-muted">{incidentsLastFive.length} in last 5 min</div>
       </div>
       <div className="card-surface p-4">
         <div className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Active Units</div>
-        <div className="mt-2 text-3xl font-extrabold">{activeUnits.size}</div>
+        <div className="mt-2 text-2xl md:text-3xl font-extrabold">{activeUnits.size}</div>
         <div className="mt-1 text-sm text-muted">{activeCities.size} cities</div>
       </div>
       <div className="card-surface p-4">
         <div className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Special Calls</div>
-        <div className="mt-2 text-3xl font-extrabold text-dispatch-fire">{specialCalls}</div>
+        <div className="mt-2 text-2xl md:text-3xl font-extrabold text-dispatch-fire">{specialCalls}</div>
         <div className="mt-1 text-sm text-muted">last 1h</div>
       </div>
       <div className="card-surface p-4">
@@ -202,6 +207,105 @@ function LoadingPanels() {
   );
 }
 
+type LocationState = { fromList?: boolean } | null;
+
+const NEW_INCIDENT_HOLD_SCROLL_Y = 300;
+const NEW_INCIDENT_RELEASE_SCROLL_Y = 80;
+
+function parseIncidentId(value: string | undefined): number | null {
+  if (!value) {
+    return null;
+  }
+  const id = Number(value);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+/**
+ * Loads an incident that a /dispatch/:id link points at but that isn't in the
+ * live snapshot (older than the latest 200).
+ */
+function useLinkedIncident(id: number | null, inSnapshot: boolean, snapshotLoaded: boolean) {
+  const [state, setState] = useState<{ id: number; incident: DispatchIncident | null; failed: boolean } | null>(null);
+
+  // Depends only on the inputs: re-running on our own state change would cancel
+  // the request in flight.
+  useEffect(() => {
+    if (id === null || inSnapshot || !snapshotLoaded) {
+      return;
+    }
+    let cancelled = false;
+    setState({ id, incident: null, failed: false });
+    fetchDispatchIncident(id)
+      .then((incident) => {
+        if (!cancelled) {
+          setState({ id, incident, failed: incident === null });
+        }
+      })
+      .catch((err) => {
+        console.error('Failed to load incident', id, err);
+        if (!cancelled) {
+          setState({ id, incident: null, failed: true });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, inSnapshot, snapshotLoaded]);
+
+  if (id === null || state?.id !== id) {
+    return { incident: null, loading: id !== null && !inSnapshot, failed: false };
+  }
+  return { incident: state.incident, loading: !state.incident && !state.failed, failed: state.failed };
+}
+
+/**
+ * Phones: while the reader is scrolled down the list, hold back newly arrived
+ * incidents instead of inserting them above their thumb; surface them as a pill.
+ */
+function useHeldNewIncidents(incidents: DispatchIncident[], active: boolean) {
+  const knownIdsRef = useRef<Set<number>>(new Set());
+  const [heldIds, setHeldIds] = useState<Set<number>>(new Set());
+
+  useEffect(() => {
+    const known = knownIdsRef.current;
+    const fresh = incidents.filter((incident) => !known.has(incident.id)).map((incident) => incident.id);
+    if (fresh.length === 0) {
+      return;
+    }
+    if (active && known.size > 0 && window.scrollY > NEW_INCIDENT_HOLD_SCROLL_Y) {
+      setHeldIds((current) => new Set([...current, ...fresh]));
+      return;
+    }
+    fresh.forEach((id) => known.add(id));
+  }, [active, incidents]);
+
+  const release = useCallback(() => {
+    setHeldIds((current) => {
+      if (current.size === 0) {
+        return current;
+      }
+      current.forEach((id) => knownIdsRef.current.add(id));
+      return new Set();
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!active) {
+      release();
+      return () => {};
+    }
+    const onScroll = () => {
+      if (window.scrollY < NEW_INCIDENT_RELEASE_SCROLL_Y) {
+        release();
+      }
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [active, release]);
+
+  return { heldIds, release };
+}
+
 export function DispatchPage() {
   const {
     incidents,
@@ -214,8 +318,12 @@ export function DispatchPage() {
     pollIntervalMs,
   } = useDispatchIncidents();
   const [filters, setFilters] = useState<DispatchFiltersState>(DEFAULT_FILTERS);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState(Date.now());
+  const isDesktop = useIsDesktop();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const routeIncidentId = parseIncidentId(useParams().incidentId);
+  const listScrollYRef = useRef<number | null>(null);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -232,16 +340,91 @@ export function DispatchPage() {
     [filters, incidents, nowMs]
   );
 
-  const selectedIncident = useMemo(
-    () => filteredIncidents.find((incident) => incident.id === selectedId) ?? filteredIncidents[0] ?? null,
-    [filteredIncidents, selectedId]
+  // The URL decides the selection, even when filters hide that incident from the list.
+  const routeIncidentInSnapshot = useMemo(
+    () => (routeIncidentId === null ? null : incidents.find((incident) => incident.id === routeIncidentId) ?? null),
+    [incidents, routeIncidentId]
   );
+  const linked = useLinkedIncident(routeIncidentId, routeIncidentInSnapshot !== null, !loading);
+  const routeIncident = routeIncidentInSnapshot ?? linked.incident;
 
-  useEffect(() => {
-    if (selectedIncident && selectedIncident.id !== selectedId) {
-      setSelectedId(selectedIncident.id);
+  // Desktop with nothing in the URL keeps the old behavior: show the newest match.
+  const selectedIncident =
+    routeIncidentId !== null ? routeIncident : isDesktop ? filteredIncidents[0] ?? null : null;
+
+  const mobileDetail = !isDesktop && routeIncidentId !== null;
+  const mobileList = !isDesktop && routeIncidentId === null;
+
+  const { heldIds, release } = useHeldNewIncidents(incidents, mobileList);
+  const feedIncidents = useMemo(
+    () => (mobileList && heldIds.size > 0 ? filteredIncidents.filter((incident) => !heldIds.has(incident.id)) : filteredIncidents),
+    [filteredIncidents, heldIds, mobileList]
+  );
+  const heldMatchingCount = mobileList ? filteredIncidents.length - feedIncidents.length : 0;
+
+  const handleSelect = (id: number) => {
+    if (isDesktop) {
+      // desktop: switching incidents shouldn't pile up Back-button history
+      navigate(`/dispatch/${id}`, { replace: true });
+      return;
     }
-  }, [selectedId, selectedIncident]);
+    listScrollYRef.current = window.scrollY;
+    navigate(`/dispatch/${id}`, { state: { fromList: true } satisfies LocationState });
+  };
+
+  const handleBack = () => {
+    if ((location.state as LocationState)?.fromList) {
+      navigate(-1);
+    } else {
+      navigate('/dispatch', { replace: true });
+    }
+  };
+
+  const showNewIncidents = () => {
+    release();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Phones: open the detail at the top, and come back to the same spot in the list.
+  useLayoutEffect(() => {
+    if (isDesktop) {
+      return;
+    }
+    if (routeIncidentId !== null) {
+      window.scrollTo(0, 0);
+    } else if (listScrollYRef.current !== null) {
+      window.scrollTo(0, listScrollYRef.current);
+      listScrollYRef.current = null;
+    }
+  }, [isDesktop, routeIncidentId]);
+
+  if (mobileDetail) {
+    return (
+      <div className="space-y-4">
+        <button
+          type="button"
+          className="inline-flex items-center gap-2 rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-sm font-semibold text-white/85"
+          onClick={handleBack}
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden />
+          All incidents
+        </button>
+        {selectedIncident ? (
+          <IncidentDetail incident={selectedIncident} nowMs={nowMs} />
+        ) : linked.failed ? (
+          <div className="rounded-xl border border-dashed border-white/20 p-8 text-center text-sm text-white/55">
+            Incident #{routeIncidentId} could not be found.
+          </div>
+        ) : (
+          <div className="rounded-xl border border-white/10 bg-slate-900/85 p-5">
+            <div className="skeleton mb-4 h-6 w-48" />
+            <div className="skeleton mb-4 h-10 w-64" />
+            <div className="skeleton h-48 w-full" />
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -259,6 +442,7 @@ export function DispatchPage() {
         incidents={incidents}
         resultCount={filteredIncidents.length}
         onChange={setFilters}
+        collapsible={!isDesktop}
       />
 
       {error ? (
@@ -270,22 +454,41 @@ export function DispatchPage() {
         </div>
       ) : null}
 
+      {heldMatchingCount > 0 ? (
+        <button
+          type="button"
+          className="fixed left-1/2 top-28 z-30 inline-flex -translate-x-1/2 items-center gap-2 rounded-full bg-safety px-4 py-2 text-sm font-bold text-black shadow-xl"
+          onClick={showNewIncidents}
+        >
+          <ArrowUp className="h-4 w-4" aria-hidden />
+          {heldMatchingCount} new {heldMatchingCount === 1 ? 'incident' : 'incidents'}
+        </button>
+      ) : null}
+
       {loading && incidents.length === 0 ? (
         <LoadingPanels />
-      ) : (
+      ) : isDesktop ? (
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(22rem,28rem)_1fr]">
           <div className="lg:sticky lg:top-24 lg:h-[calc(100vh-7rem)] lg:min-h-[32rem]">
             <IncidentFeed
-              incidents={filteredIncidents}
+              incidents={feedIncidents}
               selectedId={selectedIncident?.id ?? null}
               nowMs={nowMs}
-              onSelect={setSelectedId}
+              onSelect={handleSelect}
             />
           </div>
           <div className="lg:sticky lg:top-24">
-            <IncidentDetail incident={selectedIncident} nowMs={nowMs} />
+            {routeIncidentId !== null && !selectedIncident ? (
+              <div className="rounded-xl border border-dashed border-white/20 p-8 text-center text-sm text-white/55">
+                {linked.failed ? `Incident #${routeIncidentId} could not be found.` : 'Loading incident…'}
+              </div>
+            ) : (
+              <IncidentDetail incident={selectedIncident} nowMs={nowMs} />
+            )}
           </div>
         </div>
+      ) : (
+        <IncidentFeed incidents={feedIncidents} selectedId={null} nowMs={nowMs} onSelect={handleSelect} />
       )}
     </div>
   );

@@ -27,3 +27,8 @@ export async function fetchDispatchIncidents(): Promise<DispatchIncidentList> {
     page_size: response.page_size,
   };
 }
+
+export async function fetchDispatchIncident(id: number): Promise<DispatchIncident | null> {
+  const response = await getJson<unknown>(`/api/v1/incidents/${id}`);
+  return normalizeIncident(response);
+}
