@@ -49,13 +49,15 @@ export function SystemHealthCard({
   onSelect,
 }: SystemHealthCardProps) {
   const [isExpanded, setIsExpanded] = useState(false);
-  const decodeRate = `${site.decode_rate_pct.toFixed(1)}%`;
+  // decode_rate_pct is control-channel msgs/s against a nominal 40/s, so a busy
+  // channel can read slightly over 100%. Show it capped; Details keeps the raw rate.
+  const decodeRateClamped = Math.max(0, Math.min(100, site.decode_rate_pct));
+  const decodeRate = `${decodeRateClamped.toFixed(1)}%`;
   const decodeRateRaw = formatDecodeRateRaw(site.decode_rate_pct);
   const group = site.group || 'Unknown Group';
   const controlChannel = site.control_channel_mhz ? `${site.control_channel_mhz.toFixed(5)} MHz` : 'No control channel';
   const interval = site.interval_s != null ? `${site.interval_s.toFixed(1)}s` : 'Unknown';
   const updated = formatUpdatedAge(site.updated_at, nowMs);
-  const decodeRateClamped = Math.max(0, Math.min(100, site.decode_rate_pct));
   const accent = gaugeAccentForStatus(site.status);
   const gaugeBackground = `conic-gradient(${accent} ${decodeRateClamped * 3.6}deg, rgba(255,255,255,0.16) 0deg)`;
 
