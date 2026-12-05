@@ -17,6 +17,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { cityOfUnit, citiesOfIncident } from '../units';
+import { formatFullTimestamp, formatRelativeTime } from '../time';
 import {
   CATEGORY_BG_CLASS,
   CATEGORY_COLOR_CLASS,
@@ -51,22 +52,6 @@ function formatClock(timestamp: string): string {
     minute: '2-digit',
     second: '2-digit',
   });
-}
-
-function relativeTime(timestamp: string, nowMs: number): string {
-  const parsed = Date.parse(timestamp);
-  if (!Number.isFinite(parsed)) {
-    return 'unknown';
-  }
-  const seconds = Math.max(0, Math.floor((nowMs - parsed) / 1000));
-  if (seconds < 60) {
-    return `${seconds}s ago`;
-  }
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) {
-    return `${minutes}m ago`;
-  }
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m ago`;
 }
 
 function audioName(sourceAudio: string): string {
@@ -136,7 +121,7 @@ export function IncidentDetail({ incident, nowMs }: IncidentDetailProps) {
           </span>
           <h2 className="mt-3 text-2xl font-extrabold text-white">{incident.address}</h2>
           <p className="mt-1 text-sm text-white/55">
-            Dispatched {formatClock(incident.dispatched_at)} · {relativeTime(incident.dispatched_at, nowMs)} · incident #{incident.id}
+            Dispatched <time dateTime={incident.dispatched_at} title={formatFullTimestamp(incident.dispatched_at)}>{formatClock(incident.dispatched_at)}</time> · {formatRelativeTime(incident.dispatched_at, nowMs)} · incident #{incident.id}
           </p>
         </div>
         {incident.special_call ? (

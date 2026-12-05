@@ -6,6 +6,7 @@ import {
   categoryOfIncidentType,
   type DispatchCategory,
 } from '../categories';
+import { formatFullTimestamp, formatRelativeTime } from '../time';
 import {
   type DispatchIncident,
 } from '../types';
@@ -26,74 +27,95 @@ const CATEGORY_ICON: Record<DispatchCategory, LucideIcon> = {
   Other: CircleHelp,
 };
 
-function relativeTime(timestamp: string, nowMs: number): string {
-  const parsed = Date.parse(timestamp);
-  if (!Number.isFinite(parsed)) {
-    return 'unknown';
-  }
-  const seconds = Math.max(0, Math.floor((nowMs - parsed) / 1000));
-  if (seconds < 60) {
-    return `${seconds}s ago`;
-  }
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) {
-    return `${minutes}m ago`;
-  }
-  const hours = Math.floor(minutes / 60);
-  return `${hours}h ${minutes % 60}m ago`;
-}
+const MAX_UNITS_SHOWN = 4;
 
+/*
+ * Layout:
+ *   <Incident Type> <Special Call>     <Channel>  <Time>
+ *   <Address>                                    <City>
+ *   <Units>
+ */
 export function IncidentCard({ incident, selected, nowMs, onSelect }: IncidentCardProps) {
-  const category = categoryOfIncidentType(incident.incident_type);
+  const incidentType = incident.incident_type.trim();
+  const address = incident.address.trim();
+  const category = categoryOfIncidentType(incidentType);
   const CategoryIcon = CATEGORY_ICON[category];
   const cityLabel = citiesOfIncident(incident.units).join(' · ') || 'Other';
+  // The parser couldn't pull out a type or an address: say so instead of looking like normal data.
+  const unparsed = !incidentType || !address;
 
   return (
     <button
       type="button"
       className={[
-        'w-full rounded-xl border border-white/10 bg-slate-900/85 p-4 text-left transition hover:bg-slate-800',
+        'w-full rounded-xl border bg-slate-900/85 p-4 text-left transition hover:bg-slate-800',
+        unparsed ? 'border-dashed border-white/25' : 'border-white/10',
         selected ? 'ring-2 ring-safety/70' : '',
       ].join(' ')}
       onClick={() => onSelect(incident.id)}
     >
-      <div className="flex items-center gap-2">
-        <span className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-bold ${CATEGORY_COLOR_CLASS[category]}`}>
-          <CategoryIcon className="h-3.5 w-3.5" aria-hidden />
-          {incident.incident_type}
-        </span>
-        {incident.special_call ? (
-          <span className="inline-flex items-center gap-1 rounded-lg bg-engine px-2 py-1 text-xs font-extrabold text-white">
-            <Siren className="h-3.5 w-3.5" aria-hidden />
-            SPECIAL
-          </span>
-        ) : null}
-        <span className="ml-auto whitespace-nowrap text-xs text-white/50">{relativeTime(incident.dispatched_at, nowMs)}</span>
-      </div>
-
-      <div className="mt-3 text-base font-bold text-white">{incident.address}</div>
-
-      <div className="mt-3 flex flex-wrap gap-2">
-        <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2 py-1 text-xs font-semibold text-white/80">
-          <Building2 className="h-3.5 w-3.5 text-white/45" aria-hidden />
-          {cityLabel}
-        </span>
-        <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2 py-1 font-mono text-xs font-semibold text-white/80">
+      <div className="flex items-start gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          {incidentType ? (
+            <span className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-bold ${CATEGORY_COLOR_CLASS[category]}`}>
+              <CategoryIcon className="h-3.5 w-3.5 flex-none" aria-hidden />
+              {incidentType}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-lg border border-dashed border-white/25 px-2 py-1 text-xs font-semibold text-white/55">
+              <CircleHelp className="h-3.5 w-3.5 flex-none" aria-hidden />
+              Unknown type
+            </span>
+          )}
+          {incident.special_call ? (
+            <span className="inline-flex items-center gap-1 rounded-lg bg-engine px-2 py-1 text-xs font-extrabold text-white">
+              <Siren className="h-3.5 w-3.5" aria-hidden />
+              Special Call
+            </span>
+          ) : null}
+        </div>
+        <span className="inline-flex flex-none items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2 py-1 font-mono text-xs font-semibold text-white/80">
           <Radio className="h-3.5 w-3.5 text-white/45" aria-hidden />
           {incident.channel}
         </span>
-        {incident.units.slice(0, 4).map((unit) => (
-          <span key={unit} className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2 py-1 text-xs font-semibold text-white/80">
-            <Truck className="h-3.5 w-3.5 text-white/45" aria-hidden />
-            {unit}
-          </span>
-        ))}
-        {incident.units.length > 4 ? (
-          <span className="rounded-full border border-white/15 bg-white/5 px-2 py-1 text-xs font-semibold text-white/60">
-            +{incident.units.length - 4}
-          </span>
-        ) : null}
+        <time
+          dateTime={incident.dispatched_at}
+          title={formatFullTimestamp(incident.dispatched_at)}
+          className="flex-none whitespace-nowrap py-1 text-xs text-white/50"
+        >
+          {formatRelativeTime(incident.dispatched_at, nowMs)}
+        </time>
       </div>
+
+      <div className="mt-3 flex items-baseline gap-3">
+        {address ? (
+          <span className="min-w-0 flex-1 text-base font-bold text-white">{address}</span>
+        ) : (
+          <span className="min-w-0 flex-1 text-base font-semibold italic text-white/45">Address not parsed</span>
+        )}
+        <span className="inline-flex max-w-[45%] flex-none items-center gap-1 text-xs font-semibold text-white/70" title={cityLabel}>
+          <Building2 className="h-3.5 w-3.5 flex-none text-white/45" aria-hidden />
+          <span className="truncate">{cityLabel}</span>
+        </span>
+      </div>
+
+      {incident.units.length > 0 ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {incident.units.slice(0, MAX_UNITS_SHOWN).map((unit) => (
+            <span key={unit} className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2 py-1 text-xs font-semibold text-white/80">
+              <Truck className="h-3.5 w-3.5 text-white/45" aria-hidden />
+              {unit}
+            </span>
+          ))}
+          {incident.units.length > MAX_UNITS_SHOWN ? (
+            <span className="rounded-full border border-white/15 bg-white/5 px-2 py-1 text-xs font-semibold text-white/60">
+              +{incident.units.length - MAX_UNITS_SHOWN}
+            </span>
+          ) : null}
+        </div>
+      ) : (
+        <div className="mt-3 text-xs italic text-white/45">No units parsed</div>
+      )}
     </button>
   );
 }
