@@ -5,8 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from emberlog.cleaning.cleaner import _VOCAB
+from emberlog.cleaning.cleaner import _VOCAB, clean_transcript
 from emberlog.cleaning.vocab_loader import match_incident_type
+from emberlog.models import Transcript
 
 REGION = Path(__file__).resolve().parents[1] / "regions" / "phoenix-regional"
 
@@ -52,3 +53,14 @@ def test_stage_for_pd_is_a_modifier() -> None:
     assert c.incident_type == "Overdose"
     assert c.address == "1702 W Pierson St"
     assert c.parsed["stage_for_pd"] is True
+
+
+@pytest.mark.parametrize("heard", ["Free fire", "free fire", "Freefire"])
+def test_free_fire_mishearing_corrected_to_tree_fire(heard: str) -> None:
+    t = Transcript(
+        audio_path=Path("/x/1795-1-call_1.wav"),
+        text=f"Engine 9. K-Deck 8. {heard}. 1500 West Main Street. Engine 9. K-Deck 8",
+    )
+    c = clean_transcript(t)
+    assert c.incident_type is not None
+    assert c.incident_type.lower() == "tree fire"
