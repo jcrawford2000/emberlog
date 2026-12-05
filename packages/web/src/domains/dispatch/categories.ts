@@ -134,6 +134,10 @@ const INCIDENT_TYPE_CATEGORY: Record<string, DispatchCategory> = Object.fromEntr
 );
 
 const CATEGORY_PATTERNS: { category: DispatchCategory; pattern: RegExp }[] = [
+  // 962 is the Phoenix-regional MVC code. The parser emits it bare or with a
+  // qualifier code/phrase (962X, 962P, '962 rollover', '962 involving pedestrian').
+  // Must stay ahead of the generic 3-digit EMS rule below.
+  { category: 'MVC', pattern: /^962(?:[a-z]{1,2})?\b/ },
   { category: 'MVC', pattern: /\b(mvc|mva)\b/ },
   {
     category: 'MVC',

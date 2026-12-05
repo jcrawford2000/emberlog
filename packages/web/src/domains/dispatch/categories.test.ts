@@ -27,9 +27,22 @@ test('categorizes common Phoenix-style freeform incident text', () => {
   assert.equal(categoryOfIncidentType('Check welfare'), 'Service');
 });
 
-test('categorizes 9xx-style dispatch codes as EMS', () => {
-  assert.equal(categoryOfIncidentType('962'), 'EMS');
-  assert.equal(categoryOfIncidentType('962A'), 'EMS');
+test('categorizes every 962 variant as MVC', () => {
+  assert.equal(categoryOfIncidentType('962'), 'MVC');
+  assert.equal(categoryOfIncidentType('962X'), 'MVC');
+  assert.equal(categoryOfIncidentType('962MC'), 'MVC');
+  assert.equal(categoryOfIncidentType('962 rollover'), 'MVC');
+  assert.equal(categoryOfIncidentType('962 involving pedestrian'), 'MVC');
+  assert.equal(categoryOfIncidentType('962 with fire'), 'MVC');
+});
+
+test('does not treat other numbers starting with 962 as MVC', () => {
+  assert.notEqual(categoryOfIncidentType('9621'), 'MVC');
+});
+
+test('categorizes other 9xx-style dispatch codes as EMS', () => {
+  assert.equal(categoryOfIncidentType('961'), 'EMS');
+  assert.equal(categoryOfIncidentType('961A'), 'EMS');
 });
 
 test('falls back to Other for unknown incident types', () => {
