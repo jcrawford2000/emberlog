@@ -17,7 +17,8 @@ export const appRouter = createBrowserRouter([
         element: <TrafficPage />,
       },
       {
-        path: 'dispatch',
+        // optional :incidentId selects an incident (deep-linkable, and the mobile detail view)
+        path: 'dispatch/:incidentId?',
         element: <DispatchPage />,
       },
       {

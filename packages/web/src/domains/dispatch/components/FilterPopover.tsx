@@ -55,6 +55,8 @@ export function FilterPopover({
         <div
           className={[
             'absolute top-[calc(100%+0.4rem)] z-50 w-72 rounded-xl border border-white/20 bg-slate-900 p-2 shadow-2xl',
+            // phones: a full-width sheet instead of a 288px dropdown that runs off-screen
+            'max-sm:fixed max-sm:inset-x-4 max-sm:top-28 max-sm:w-auto',
             align === 'right' ? 'right-0' : 'left-0',
           ].join(' ')}
         >
