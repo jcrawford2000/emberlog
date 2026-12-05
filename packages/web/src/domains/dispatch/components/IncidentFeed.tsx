@@ -10,11 +10,14 @@ interface IncidentFeedProps {
 
 export function IncidentFeed({ incidents, selectedId, nowMs, onSelect }: IncidentFeedProps) {
   return (
-    <section className="flex h-full min-h-0 flex-col overflow-hidden">
+    // The feed is its own scroll panel only on desktop (fixed-height column). On phones
+    // it must be plain page content: an overflow-auto box with overscroll-contain that
+    // has nothing to scroll swallows every drag that starts on a card.
+    <section className="flex flex-col lg:h-full lg:min-h-0 lg:overflow-hidden">
       <div className="mb-3 flex-none text-xs font-semibold uppercase tracking-[0.18em] text-white/45">
         Live Feed · {incidents.length} shown
       </div>
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain pl-0.5 pt-0.5 pr-2">
+      <div className="space-y-3 pl-0.5 pt-0.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:pr-2">
         {incidents.length > 0 ? (
           incidents.map((incident) => (
             <IncidentCard
