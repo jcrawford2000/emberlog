@@ -248,7 +248,6 @@ export function IncidentDetail({ incident, nowMs }: IncidentDetailProps) {
         ) : (
           <span className="text-sm text-white/45">No linked Traffic call.</span>
         )}
-        <span className="font-mono text-xs text-white/45">emberlog-transcriber · {incident.source_audio || 'source pending'}</span>
       </div>
     </section>
   );
