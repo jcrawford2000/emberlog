@@ -29,6 +29,15 @@ const CATEGORY_ICON: Record<DispatchCategory, LucideIcon> = {
 
 const MAX_UNITS_SHOWN = 4;
 
+function ChannelPill({ channel, className }: { channel: string; className: string }) {
+  return (
+    <span className={`${className} items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2 py-1 font-mono text-xs font-semibold text-white/80`}>
+      <Radio className="h-3.5 w-3.5 text-white/45" aria-hidden />
+      {channel}
+    </span>
+  );
+}
+
 /*
  * Layout:
  *   <Incident Type> <Special Call>     <Channel>  <Time>
@@ -74,10 +83,8 @@ export function IncidentCard({ incident, selected, nowMs, onSelect }: IncidentCa
             </span>
           ) : null}
         </div>
-        <span className="inline-flex flex-none items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2 py-1 font-mono text-xs font-semibold text-white/80">
-          <Radio className="h-3.5 w-3.5 text-white/45" aria-hidden />
-          {incident.channel}
-        </span>
+        {/* phones: channel moves to the units row so this row stays short */}
+        <ChannelPill channel={incident.channel} className="hidden flex-none sm:inline-flex" />
         <time
           dateTime={incident.dispatched_at}
           title={formatFullTimestamp(incident.dispatched_at)}
@@ -99,8 +106,10 @@ export function IncidentCard({ incident, selected, nowMs, onSelect }: IncidentCa
         </span>
       </div>
 
-      {incident.units.length > 0 ? (
-        <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <ChannelPill channel={incident.channel} className="inline-flex sm:hidden" />
+        {incident.units.length > 0 ? (
+          <>
           {incident.units.slice(0, MAX_UNITS_SHOWN).map((unit) => (
             <span key={unit} className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2 py-1 text-xs font-semibold text-white/80">
               <Truck className="h-3.5 w-3.5 text-white/45" aria-hidden />
@@ -112,10 +121,11 @@ export function IncidentCard({ incident, selected, nowMs, onSelect }: IncidentCa
               +{incident.units.length - MAX_UNITS_SHOWN}
             </span>
           ) : null}
-        </div>
-      ) : (
-        <div className="mt-3 text-xs italic text-white/45">No units parsed</div>
-      )}
+          </>
+        ) : (
+          <span className="text-xs italic text-white/45">No units parsed</span>
+        )}
+      </div>
     </button>
   );
 }

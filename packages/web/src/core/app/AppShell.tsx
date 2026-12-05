@@ -12,7 +12,8 @@ export function AppShell() {
             </div>
             <div>
               <p className="text-xl font-semibold tracking-wide">Emberlog</p>
-              <p className="text-xs text-white/75">Platform Operations Console</p>
+              {/* phones: the subtitle wraps to two lines and costs ~40px on every page */}
+              <p className="hidden text-xs text-white/75 sm:block">Platform Operations Console</p>
             </div>
           </div>
           <nav className="flex items-center gap-2">
