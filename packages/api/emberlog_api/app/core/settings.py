@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     # trunk-recorder instance the traffic endpoints read when the caller
     # doesn't pass ?instance_id= (must match the instance_id in its MQTT payloads)
     traffic_default_instance_id: str = "trunk-recorder"
+    # decode-rate rows not updated within this many seconds are left out of
+    # /traffic/summary (e.g. sites removed from trunk-recorder's config). Rates
+    # normally arrive every few seconds.
+    traffic_decode_site_stale_seconds: int = 600
 
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",

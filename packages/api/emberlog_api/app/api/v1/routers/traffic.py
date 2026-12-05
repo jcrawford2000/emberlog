@@ -1,6 +1,6 @@
 import logging
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
@@ -131,10 +131,19 @@ async def get_traffic_summary(
 
     decode_sites: list[TrafficDecodeSiteOut] = []
     seen_times: list[datetime] = []
+    stale_before = datetime.now(UTC) - timedelta(
+        seconds=settings.traffic_decode_site_stale_seconds
+    )
+    stale_count = 0
 
     for row in decode_rows:
         updated_at = row.get("updated_at")
         if isinstance(updated_at, datetime):
+            if updated_at.tzinfo is None:
+                updated_at = updated_at.replace(tzinfo=UTC)
+            if updated_at < stale_before:
+                stale_count += 1
+                continue
             seen_times.append(updated_at)
         projection: DecodeSiteProjection = normalize_decode_site_row(row)
         decode_sites.append(TrafficDecodeSiteOut(**projection))
@@ -154,6 +163,7 @@ async def get_traffic_summary(
         extra={
             "instance_id": instance_id,
             "decode_sites_count": len(response.payload.decode_sites),
+            "stale_sites_skipped": stale_count,
             "timestamp": response.timestamp,
         },
     )
