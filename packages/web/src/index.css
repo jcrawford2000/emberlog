@@ -15,8 +15,8 @@
   /* Firehouse palette */
   --color-surface: #2E2E2E;
   /* gear/charcoal background */
-  --color-card: #FAFAFA;
-  /* light card surfaces */
+  --color-card: rgb(15 23 42 / 0.85);
+  /* dark card surfaces (slate-900/85, same as the dispatch panels) */
   --color-alt: #B0B0B0;
   /* ash gray alternates */
   --color-primary-text: #FFFFFF;
@@ -30,7 +30,8 @@
   --color-brass: #FFD447;
   /* brass/gold accent */
   --color-border: #444444;
-  --color-muted: #7A7A7A;
+  --color-muted: #94A3B8;
+  /* secondary text on dark cards */
 
   /* Status slots */
   --color-status-1: #FFD447;
@@ -68,7 +69,7 @@ body {
 }
 
 .card-surface {
-  @apply bg-card text-body rounded-[--radius-card] shadow-xl border border-border;
+  @apply bg-card text-primary-text rounded-[--radius-card] shadow-xl border border-white/10;
 }
 
 .input-ember {

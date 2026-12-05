@@ -169,7 +169,7 @@ function KpiStrip({ incidents, nowMs }: { incidents: DispatchIncident[]; nowMs: 
       </div>
       <div className="card-surface p-4">
         <div className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Special Calls</div>
-        <div className="mt-2 text-3xl font-extrabold text-engine">{specialCalls}</div>
+        <div className="mt-2 text-3xl font-extrabold text-dispatch-fire">{specialCalls}</div>
         <div className="mt-1 text-sm text-muted">last 1h</div>
       </div>
       <div className="card-surface p-4">
