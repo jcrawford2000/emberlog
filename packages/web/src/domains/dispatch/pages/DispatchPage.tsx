@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowUp } from 'lucide-react';
+import { ArrowLeft, ArrowUp, BarChart3, ChevronDown } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { fetchDispatchIncident } from '../api';
@@ -24,11 +24,23 @@ const DEFAULT_FILTERS: DispatchFiltersState = {
   channels: [],
 };
 
-function formatAge(ms: number): string {
-  if (ms < 1000) {
-    return 'just now';
+const STATS_HIDDEN_KEY = 'emberlog.dispatch.statsHidden';
+
+// Per-browser convenience only; storage can be unavailable (private mode, blocked).
+function readStatsHidden(): boolean {
+  try {
+    return window.localStorage.getItem(STATS_HIDDEN_KEY) === '1';
+  } catch {
+    return false;
   }
-  return `${Math.floor(ms / 1000)}s ago`;
+}
+
+function writeStatsHidden(hidden: boolean): void {
+  try {
+    window.localStorage.setItem(STATS_HIDDEN_KEY, hidden ? '1' : '0');
+  } catch {
+    // ignore: the toggle still works for this page view
+  }
 }
 
 function withinTimeWindow(incident: DispatchIncident, filters: DispatchFiltersState, nowMs: number): boolean {
@@ -116,12 +128,14 @@ function Header({
   connectionStatus,
   isPollingFallback,
   pollIntervalMs,
-  lastFetchedAt,
+  statsHidden,
+  onToggleStats,
 }: {
   connectionStatus: 'connecting' | 'live' | 'reconnecting' | 'offline';
   isPollingFallback: boolean;
   pollIntervalMs: number;
-  lastFetchedAt: number | null;
+  statsHidden: boolean;
+  onToggleStats: () => void;
 }) {
   const statusConfig =
     connectionStatus === 'live'
@@ -131,19 +145,26 @@ function Header({
         : connectionStatus === 'connecting'
           ? { label: 'Connecting', dotClass: 'bg-sky-300' }
           : { label: 'Offline', dotClass: 'bg-rose-300' };
-  const fetchedAge = lastFetchedAt ? formatAge(Date.now() - lastFetchedAt) : 'waiting';
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 className="text-2xl font-semibold">Dispatch Intelligence</h1>
-      </div>
-      <div className="flex flex-wrap items-center gap-3">
+    <div className="flex items-center justify-between gap-3">
+      <h1 className="min-w-0 text-xl font-semibold md:text-2xl">Dispatch Intelligence</h1>
+      <div className="flex flex-none items-center gap-2">
+        <button
+          type="button"
+          className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/5 px-3 py-1.5 text-sm text-white/80 hover:bg-white/10"
+          aria-expanded={!statsHidden}
+          aria-label={statsHidden ? 'Show stats' : 'Hide stats'}
+          title={statsHidden ? 'Show stats' : 'Hide stats'}
+          onClick={onToggleStats}
+        >
+          <BarChart3 className="h-4 w-4" aria-hidden />
+          <ChevronDown className={`h-4 w-4 transition ${statsHidden ? '' : 'rotate-180'}`} aria-hidden />
+        </button>
         <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-sm">
           <span className={`h-2 w-2 rounded-full ${statusConfig.dotClass}`} aria-hidden />
-          <span>{isPollingFallback ? `Polling fallback (${Math.floor(pollIntervalMs / 1000)}s)` : statusConfig.label}</span>
+          <span>{isPollingFallback ? `Polling (${Math.floor(pollIntervalMs / 1000)}s)` : statusConfig.label}</span>
         </div>
-        <span className="text-xs text-white/70">Last fetch: {fetchedAge}</span>
       </div>
     </div>
   );
@@ -162,25 +183,25 @@ function KpiStrip({ incidents, nowMs }: { incidents: DispatchIncident[]; nowMs: 
   return (
     // phones: one swipeable row instead of four stacked full-width cards
     <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:grid md:grid-cols-2 md:gap-4 md:overflow-visible md:px-0 md:pb-0 xl:grid-cols-4 [&>*]:min-w-[9.5rem] [&>*]:flex-none [&>*]:snap-start md:[&>*]:min-w-0">
-      <div className="card-surface p-4">
-        <div className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Incidents · 1h</div>
-        <div className="mt-2 text-2xl md:text-3xl font-extrabold">{incidentsLastHour.length}</div>
-        <div className="mt-1 text-sm text-muted">{incidentsLastFive.length} in last 5 min</div>
+      <div className="card-surface p-3 md:p-4">
+        <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted md:text-xs">Incidents · 1h</div>
+        <div className="mt-1 text-2xl md:mt-2 md:text-3xl font-extrabold">{incidentsLastHour.length}</div>
+        <div className="mt-0.5 text-xs text-muted md:mt-1 md:text-sm">{incidentsLastFive.length} in last 5 min</div>
       </div>
-      <div className="card-surface p-4">
-        <div className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Active Units</div>
-        <div className="mt-2 text-2xl md:text-3xl font-extrabold">{activeUnits.size}</div>
-        <div className="mt-1 text-sm text-muted">{activeCities.size} cities</div>
+      <div className="card-surface p-3 md:p-4">
+        <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted md:text-xs">Active Units</div>
+        <div className="mt-1 text-2xl md:mt-2 md:text-3xl font-extrabold">{activeUnits.size}</div>
+        <div className="mt-0.5 text-xs text-muted md:mt-1 md:text-sm">{activeCities.size} cities</div>
       </div>
-      <div className="card-surface p-4">
-        <div className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Special Calls</div>
-        <div className="mt-2 text-2xl md:text-3xl font-extrabold text-dispatch-fire">{specialCalls}</div>
-        <div className="mt-1 text-sm text-muted">last 1h</div>
+      <div className="card-surface p-3 md:p-4">
+        <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted md:text-xs">Special Calls</div>
+        <div className="mt-1 text-2xl md:mt-2 md:text-3xl font-extrabold text-dispatch-fire">{specialCalls}</div>
+        <div className="mt-0.5 text-xs text-muted md:mt-1 md:text-sm">last 1h</div>
       </div>
-      <div className="card-surface p-4">
-        <div className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Top Category</div>
-        <div className="mt-3 text-lg font-extrabold">{top ? `${top.category} · ${top.count}` : 'n/a'}</div>
-        <div className="mt-2 text-sm text-muted">filtered from current snapshot</div>
+      <div className="card-surface p-3 md:p-4">
+        <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted md:text-xs">Top Category</div>
+        <div className="mt-1.5 text-lg font-extrabold md:mt-3">{top ? `${top.category} · ${top.count}` : 'n/a'}</div>
+        <div className="mt-1 text-xs text-muted md:mt-2 md:text-sm">filtered from current snapshot</div>
       </div>
     </div>
   );
@@ -312,13 +333,13 @@ export function DispatchPage() {
     loading,
     error,
     refreshSnapshot,
-    lastFetchedAt,
     connectionStatus,
     isPollingFallback,
     pollIntervalMs,
   } = useDispatchIncidents();
   const [filters, setFilters] = useState<DispatchFiltersState>(DEFAULT_FILTERS);
   const [nowMs, setNowMs] = useState(Date.now());
+  const [statsHidden, setStatsHidden] = useState(readStatsHidden);
   const isDesktop = useIsDesktop();
   const navigate = useNavigate();
   const location = useLocation();
@@ -432,10 +453,14 @@ export function DispatchPage() {
         connectionStatus={connectionStatus}
         isPollingFallback={isPollingFallback}
         pollIntervalMs={pollIntervalMs}
-        lastFetchedAt={lastFetchedAt}
+        statsHidden={statsHidden}
+        onToggleStats={() => {
+          writeStatsHidden(!statsHidden);
+          setStatsHidden(!statsHidden);
+        }}
       />
 
-      <KpiStrip incidents={incidents} nowMs={nowMs} />
+      {statsHidden ? null : <KpiStrip incidents={incidents} nowMs={nowMs} />}
 
       <DispatchFilters
         filters={filters}
