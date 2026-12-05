@@ -179,3 +179,33 @@ async def test_traffic_live_calls_normalization_and_filters(async_client, monkey
     assert call["started_at"] == "2026-02-16T04:23:47Z"
     assert call["recorder_id"] == "0_0"
     assert call["encrypted"] is False
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("path", "repo_fn", "empty"),
+    [
+        ("/api/v1/traffic/summary", "list_decode_rate_latest", []),
+        ("/api/v1/traffic/live-calls", "select_calls_active_snapshot_latest", None),
+    ],
+)
+async def test_traffic_endpoints_use_configured_default_instance(
+    async_client, monkeypatch, path, repo_fn, empty
+):
+    seen: list[str] = []
+
+    async def fake_repo(pool, *, instance_id):
+        seen.append(instance_id)
+        return empty
+
+    monkeypatch.setattr(traffic_repo, repo_fn, fake_repo)
+    monkeypatch.setattr(traffic.settings, "traffic_default_instance_id", "dauntless")
+
+    response = await async_client.get(path)
+    assert response.status_code == 200
+    assert seen == ["dauntless"]
+
+    seen.clear()
+    response = await async_client.get(f"{path}?instance_id=other")
+    assert response.status_code == 200
+    assert seen == ["other"]

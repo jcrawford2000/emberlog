@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from psycopg_pool import AsyncConnectionPool
 
+from emberlog_api.app.core.settings import settings
 from emberlog_api.app.db.pool import get_pool
 from emberlog_api.app.db.repositories import traffic as traffic_repo
 from emberlog_api.app.services.decode_sites import (
@@ -104,9 +105,10 @@ class TrafficSummaryEnvelopeOut(BaseModel):
 @router.get("/summary", response_model=TrafficSummaryEnvelopeOut)
 async def get_traffic_summary(
     *,
-    instance_id: str = Query("trunk-recorder"),
+    instance_id: str | None = Query(None),
     pool: AsyncConnectionPool = Depends(get_pool),
 ) -> TrafficSummaryEnvelopeOut:
+    instance_id = instance_id or settings.traffic_default_instance_id
     try:
         decode_rows = await traffic_repo.list_decode_rate_latest(
             pool=pool,
@@ -161,7 +163,7 @@ async def get_traffic_summary(
 @router.get("/live-calls", response_model=TrafficLiveCallsOut)
 async def get_traffic_live_calls(
     *,
-    instance_id: str = Query("trunk-recorder"),
+    instance_id: str | None = Query(None),
     sys_name: list[str] | None = Query(
         None,
         description="Optional sys_name filters; supports repeated params and comma-separated values.",
@@ -170,6 +172,7 @@ async def get_traffic_live_calls(
     hide_encrypted: bool = Query(False),
     pool: AsyncConnectionPool = Depends(get_pool),
 ) -> TrafficLiveCallsOut:
+    instance_id = instance_id or settings.traffic_default_instance_id
     q_present = bool(q)
     try:
         snapshot_row = await traffic_repo.select_calls_active_snapshot_latest(
