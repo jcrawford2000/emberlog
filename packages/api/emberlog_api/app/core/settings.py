@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     rates_topic_suffix: str = "rates"
     recorders_topic_suffix: str = "recorders"
     calls_active_topic_suffix: str = "calls_active"
+    # trunk-recorder instance the traffic endpoints read when the caller
+    # doesn't pass ?instance_id= (must match the instance_id in its MQTT payloads)
+    traffic_default_instance_id: str = "trunk-recorder"
 
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",

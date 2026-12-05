@@ -13,6 +13,7 @@ data:
   MQTT_HOST: "mosquitto.pi-rack.com"
   MQTT_PORT: "1883"
   MQTT_TOPIC_PREFIX: "emberlog/trunkrecorder"
+  TRAFFIC_DEFAULT_INSTANCE_ID: "dauntless"
   LOG_LEVEL: "INFO"
   ENABLE_FILE_LOGGING: "false"
   NOTIFIER_BASE_URL: "http://localhost:8090"
