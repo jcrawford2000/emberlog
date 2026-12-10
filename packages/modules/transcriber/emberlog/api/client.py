@@ -90,3 +90,19 @@ class EmberlogAPIClient:
             )
         log.debug(f"Resuult:{data}")
         return NewIncident.model_validate(data)
+
+    async def upload_incident_audio(self, incident_id: int, data: bytes) -> None:
+        """Store an incident's Opus clip (PUT /incidents/{id}/audio); replaces any earlier one."""
+        r = await self._client.put(
+            f"/incidents/{incident_id}/audio",
+            content=data,
+            headers={"Content-Type": "audio/ogg"},
+        )
+        if r.is_error:
+            log.warning(
+                "Audio upload for incident %s failed: %s %s",
+                incident_id,
+                r.status_code,
+                r.text[:300],
+            )
+        r.raise_for_status()
