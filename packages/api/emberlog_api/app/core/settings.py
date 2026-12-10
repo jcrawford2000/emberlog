@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     # normally arrive every few seconds.
     traffic_decode_site_stale_seconds: int = 600
 
+    # dispatch audio clips (PUT/GET /incidents/{id}/audio)
+    incident_audio_retention_days: int = 30
+    incident_audio_max_bytes: int = 2_000_000
+
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",
         env_file_encoding="utf-8",
