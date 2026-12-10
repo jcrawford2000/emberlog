@@ -100,6 +100,30 @@ through the canonical `GET /api/v1/sse` stream with `domain=dispatch` or
 `event_type=dispatch.incident.created`. Legacy raw incident streams are deprecated
 and MUST NOT be used by new clients.
 
+### Dispatch audio clips
+
+Each incident MAY have one audio clip: the dispatch's own cut of the recording, encoded
+as Opus in an Ogg container. Clips are binary media, not events, and are kept for a
+limited time (`INCIDENT_AUDIO_RETENTION_DAYS`, default 30).
+
+`PUT /api/v1/incidents/{id}/audio` (used by the transcriber module)
+
+-   Body: the raw clip bytes, `Content-Type: audio/ogg`.
+-   Stores the clip, replacing any earlier one for the incident, so retries are safe.
+-   Also deletes clips older than the retention period.
+-   `201` with `{incident_id, content_type, byte_size, created_at}`.
+-   `400` empty body, `404` unknown incident, `413` larger than
+    `INCIDENT_AUDIO_MAX_BYTES` (default 2,000,000), `415` any other content type.
+
+`GET /api/v1/incidents/{id}/audio`
+
+-   `200` with the clip (`audio/ogg`), `Accept-Ranges: bytes`.
+-   A single `Range: bytes=…` request returns `206` with `Content-Range`, so players
+    can seek; an unsatisfiable range returns `416`.
+-   `404` when the incident has no clip or its clip has expired.
+
+Errors from both endpoints use the error structure in section 6.
+
 ------------------------------------------------------------------------
 
 # 4. SSE (Server-Sent Events) Conventions
