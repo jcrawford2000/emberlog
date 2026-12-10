@@ -14,7 +14,7 @@ matching canon doc (`API_CONTRACT`, `EVENT_MODEL`) in the same PR.
 
 | # | Decision | Blocks | Outcome |
 |---|---|---|---|
-| D1 | Where dispatch audio lives so the browser can play it | Phase 3 | **Postgres, via the API.** The transcriber uploads each clip to a new API endpoint; the API converts it to Opus and stores it in its own table (not on `incidents`). Clips are kept **30 days**, then deleted. Rejected: MinIO (a new service for ~1 GB/year) and the transcriber serving its own files (couples the browser to the GPU host, breaks `DEPLOYMENT_MODEL`). |
+| D1 | Where dispatch audio lives so the browser can play it | Phase 3 | **Postgres, via the API.** The transcriber cuts each dispatch out of its recording, encodes it as Opus (it already has ffmpeg) and uploads it to a new API endpoint; the API stores the bytes in its own table (not on `incidents`). Clips are kept **30 days**: each upload deletes older clips, so no scheduler is needed. Rejected: MinIO (a new service for ~1 GB/year) and the transcriber serving its own files (couples the browser to the GPU host, breaks `DEPLOYMENT_MODEL`). |
 | D2 | Geocoding source for the map | Phase 4 | **The Maricopa County public geocoder**, behind a small interface so it can be swapped. It handles intersections, which dispatches use often. Sending addresses to it is fine: they are already broadcast over the air. |
 | D3 | Map rendering | Phase 4 | **Leaflet with OpenStreetMap tiles** (a dark tile style to match the theme). |
 | D4 | How a Special Call finds its original dispatch | Phase 5 | **Matched in the API when the special call is stored**, saved as a nullable `parent_incident_id`. Every dispatch, special calls included, states the address. The UI stays read-only: no manual linking or unlinking. Rule details in Phase 5. |
@@ -73,26 +73,19 @@ and #60 (header, collapsible stats, phone card layout). Web 0.2.6.
      looking like normal data.
    - Built mobile-first, so it pairs with item 7.
 
-## Phase 2: Dispatch data foundations
-
-9. **Filters in the URL** (`?q=&cat=&city=...`), as `WEB_ARCHITECTURE` requires. Filtered
-   views can be bookmarked and survive reloads.
-10. **Load older incidents.** The feed loads only the latest 200. Add "load more" /
-    infinite scroll using the existing paged `GET /api/v1/incidents`, so time filters
-    cover more than 200 rows.
-11. **Keep the selected incident** when filters change instead of silently jumping to the
-    first incident.
-
 ## Phase 3: Working audio player *(D1)*
 
-12. **API audio storage and endpoints.** Added to `API_CONTRACT`.
-    - Upload: the transcriber posts the clip for an incident. The API converts it to Opus
-      and stores it in an `incident_audio` table keyed by incident id.
-    - Playback: `GET /api/v1/incidents/{id}/audio`, with range requests so seeking works;
-      404 when the clip is missing or expired.
-    - Retention: a periodic job deletes clips older than 30 days.
-13. **Transcriber uploads the clip** after the incident is stored. A failed upload is
-    retried and never blocks the incident itself. `source_audio` (the transcriber's local
+12. **API audio storage and endpoints.** Two PRs, per the API's rule that new tables
+    ship separately:
+    - 12a. Migration: an `incident_audio` table keyed by incident id.
+    - 12b. Endpoints, added to `API_CONTRACT`. Upload: the transcriber sends the Opus clip
+      for an incident; the API stores it as given. Playback:
+      `GET /api/v1/incidents/{id}/audio`, with range requests so seeking works; 404 when
+      the clip is missing or expired. Retention: each upload deletes clips older than 30
+      days.
+13. **Transcriber uploads the clip** after the incident is stored: the dispatch's own cut
+    of the recording (or the whole recording when it holds one dispatch), encoded as Opus.
+    A failed upload is retried and never blocks the incident itself. `source_audio` (the transcriber's local
     path) stays for debugging but is no longer shown anywhere.
 14. **Real player in the incident detail:** play/pause, seek, playback position, and a real
     waveform computed from the audio in the browser. Replaces the current fake waveform
@@ -169,6 +162,16 @@ What's missing is talkgroup-level knowledge ("this channel is always encrypted")
     number each.
 32. **Switch frontend tests to Vitest**, as `WEB_ARCHITECTURE` recommends.
 
+## Phase 2: Dispatch data foundations (moved to the end, low priority)
+
+9. **Filters in the URL** (`?q=&cat=&city=...`), as `WEB_ARCHITECTURE` requires. Filtered
+   views can be bookmarked and survive reloads.
+10. **Load older incidents.** The feed loads only the latest 200. Add "load more" /
+    infinite scroll using the existing paged `GET /api/v1/incidents`, so time filters
+    cover more than 200 rows.
+11. **Keep the selected incident** when filters change instead of silently jumping to the
+    first incident.
+
 ---
 
 ## Out of scope here (tracked elsewhere)
@@ -180,6 +183,6 @@ What's missing is talkgroup-level knowledge ("this channel is always encrypted")
 
 1. ~~Phase 0 (quick fixes)~~ done
 2. ~~Phase 1 (mobile Dispatch + card redesign)~~ done
-3. Phase 2 (Dispatch data foundations)
-4. Phases 3–7; all decisions are settled and each phase is independent
-5. Phase 8 (polish)
+3. Phases 3–7; all decisions are settled and each phase is independent
+4. Phase 8 (polish)
+5. Phase 2 (Dispatch data foundations), low priority
