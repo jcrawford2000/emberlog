@@ -1,7 +1,7 @@
 # Emberlog Web Roadmap
 
-**Status:** Draft, nothing built yet
-**Date:** 2026-12-04
+**Status:** Phases 0 and 1 done (web 0.2.6). Decisions D1–D5 settled 2026-12-10.
+**Date:** 2026-12-04 (updated 2026-12-10)
 **Scope:** `packages/web`, plus the API and transcriber changes the web features depend on
 
 Each numbered item below is one branch and one PR, following `DEVELOPMENT.md`.
@@ -10,21 +10,21 @@ matching canon doc (`API_CONTRACT`, `EVENT_MODEL`) in the same PR.
 
 ---
 
-## Decisions needed before building
+## Decisions (settled 2026-12-10)
 
-| # | Decision | Blocks | Options / recommendation |
+| # | Decision | Blocks | Outcome |
 |---|---|---|---|
-| D1 | Where dispatch audio lives so the browser can play it | Phase 3 | The transcriber's audio is on its own disk (`/mnt/data/emberlog/inbox/...`). `DEPLOYMENT_MODEL` forbids shared filesystems. **Recommended:** the transcriber uploads the clip to object storage (MinIO / S3) and the incident stores a key; the API serves it through `GET /api/v1/incidents/{id}/audio`. Alternative: the transcriber serves its own files over HTTP (simpler, but couples the browser to the GPU host). |
-| D2 | Geocoding source for the map | Phase 4 | **Recommended:** self-hosted Photon or Nominatim with Arizona OSM data (free, private, no rate limits). Alternatives: Maricopa County's public geocoder, or a paid service (Mapbox / Google). Geocode once in the API when the incident is stored, save `lat`/`lon` on the incident. |
-| D3 | Map rendering | Phase 4 | **Recommended:** MapLibre GL or Leaflet with OSM tiles (or self-hosted tiles). |
-| D4 | How a Special Call finds its original dispatch | Phase 5 | See Phase 5. Needs a `parent_incident_id` on incidents and a change to the `dispatch.incident.*` payloads. |
-| D5 | Where ntfy notifications are sent from, and what triggers them | Phase 6 | The API already has an outbox "drain" that posts new incidents to an external notifier service (`notifier_base_url`, not in this repo, built around Firebase users and sms/email/web channels). **Recommended:** replace that target with a direct ntfy publisher in the drain, with rules in config (topics, plus filters by city / category / unit / special call). Decide whether the old notifier service and its user/channel tables are retired. |
+| D1 | Where dispatch audio lives so the browser can play it | Phase 3 | **Postgres, via the API.** The transcriber uploads each clip to a new API endpoint; the API converts it to Opus and stores it in its own table (not on `incidents`). Clips are kept **30 days**, then deleted. Rejected: MinIO (a new service for ~1 GB/year) and the transcriber serving its own files (couples the browser to the GPU host, breaks `DEPLOYMENT_MODEL`). |
+| D2 | Geocoding source for the map | Phase 4 | **The Maricopa County public geocoder**, behind a small interface so it can be swapped. It handles intersections, which dispatches use often. Sending addresses to it is fine: they are already broadcast over the air. |
+| D3 | Map rendering | Phase 4 | **Leaflet with OpenStreetMap tiles** (a dark tile style to match the theme). |
+| D4 | How a Special Call finds its original dispatch | Phase 5 | **Matched in the API when the special call is stored**, saved as a nullable `parent_incident_id`. Every dispatch, special calls included, states the address. The UI stays read-only: no manual linking or unlinking. Rule details in Phase 5. |
+| D5 | Where ntfy notifications are sent from, and what triggers them | Phase 6 | **Self-hosted ntfy in the cluster; the API's outbox drain publishes to it directly.** Rules live in the API config map. Single recipient (Justin, Android) for now, so no iOS upstream is needed. The old notifier (Firebase users, sms/email/web channels, its tables and `notifier_base_url`) is not in use and is removed. Per-user profiles and notification settings in the web UI are a future roadmap. |
 
 ---
 
-## Phase 0: Quick fixes (bugs found in review)
+## Phase 0: Quick fixes (bugs found in review) — done
 
-Small, independent PRs. Can start immediately.
+Shipped in #48–#53, with follow-ups #55 (cache headers) and #56 (stale decode sites).
 
 1. **Traffic is empty after a page reload.** The API's `/traffic/summary` and
    `/traffic/live-calls` default to `instance_id=trunk-recorder`, but the live recorder
@@ -43,7 +43,10 @@ Small, independent PRs. Can start immediately.
 6. **Remove unused dependencies and dead code:** FontAwesome, `framer-motion`,
    `src/types/emberlogTypes.ts`.
 
-## Phase 1: Mobile Dispatch (highest impact)
+## Phase 1: Mobile Dispatch (highest impact) — done
+
+Shipped in #57 (list/detail) and #58 (card redesign), with follow-ups #59 (touch scrolling)
+and #60 (header, collapsible stats, phone card layout). Web 0.2.6.
 
 7. **List / detail navigation on small screens.** Today the feed grows to about 29,000px
    and the detail panel sits below it, so tapping an incident appears to do nothing.
@@ -80,50 +83,64 @@ Small, independent PRs. Can start immediately.
 11. **Keep the selected incident** when filters change instead of silently jumping to the
     first incident.
 
-## Phase 3: Working audio player *(blocked on D1)*
+## Phase 3: Working audio player *(D1)*
 
-12. **Transcriber stores the clip** in the location chosen in D1 and records a reference on
-    the incident.
-13. **API audio endpoint** (`GET /api/v1/incidents/{id}/audio`, with range requests so
-    seeking works). Added to `API_CONTRACT`.
+12. **API audio storage and endpoints.** Added to `API_CONTRACT`.
+    - Upload: the transcriber posts the clip for an incident. The API converts it to Opus
+      and stores it in an `incident_audio` table keyed by incident id.
+    - Playback: `GET /api/v1/incidents/{id}/audio`, with range requests so seeking works;
+      404 when the clip is missing or expired.
+    - Retention: a periodic job deletes clips older than 30 days.
+13. **Transcriber uploads the clip** after the incident is stored. A failed upload is
+    retried and never blocks the incident itself. `source_audio` (the transcriber's local
+    path) stays for debugging but is no longer shown anywhere.
 14. **Real player in the incident detail:** play/pause, seek, playback position, and a real
-    waveform (computed from the audio in the browser, or generated by the transcriber).
-    Replaces the current fake waveform and dead play button.
+    waveform computed from the audio in the browser. Replaces the current fake waveform
+    and dead play button. Incidents older than 30 days show "Audio no longer available".
 
-## Phase 4: Working map *(blocked on D2, D3)*
+## Phase 4: Working map *(D2, D3)*
 
-15. **Geocode incidents** when they're stored; save `lat`/`lon` (nullable). Backfill
-    existing incidents with a one-off script.
-16. **Map in the incident detail**, with a pin at the incident location; show "location not
-    found" when geocoding fails.
+15. **Geocode incidents** in the API when they're stored, using the Maricopa County
+    geocoder. Send the city inferred from the units with the address, and handle
+    intersections ("27th Ave and Indian School"). Save `lat`, `lon` and a
+    `geocode_status` (ok / not found / error), all nullable. Backfill existing incidents
+    with a one-off script.
+16. **Map in the incident detail** (Leaflet, OSM tiles, dark style), with a pin at the
+    incident location; show "Location not found" when geocoding failed.
 17. *(Later, optional)* A map view of all incidents currently in the feed.
 
-## Phase 5: Link Special Calls to the original dispatch *(needs D4)*
+## Phase 5: Link Special Calls to the original dispatch *(D4)*
 
-A Special Call always adds units to an existing incident. *(Your item 5.)*
+A Special Call always adds units to an existing incident, and always states its address.
+*(Your item 5.)*
 
-18. **Matching rule in the API**, run when a special call is stored. Proposed: the most
-    recent non-special incident with the same normalized address within a time window
-    (for example 2 hours), using the channel as a tiebreaker. When nothing matches, leave
-    it unlinked rather than guessing.
-19. **Schema and events:** add `parent_incident_id` to incidents, include it in
+18. **Matching rule in the API**, run when a special call is stored: the most recent
+    non-special incident with the same normalized address dispatched within the previous
+    **2 hours**, using the channel as a tiebreaker. Most special calls come within 30
+    minutes; the 2-hour window covers major incidents. When nothing matches, leave it
+    unlinked rather than guessing. Links are never edited by hand.
+19. **Schema and events:** add nullable `parent_incident_id` to incidents, include it in
     `dispatch.incident.created`, and send `dispatch.incident.updated` for the parent so the
     UI can show the added units. Update `EVENT_MODEL`.
-20. **UI:** the special call card shows "Adds units to <type> at <address>" and links to
-    the parent. The parent's detail lists its special calls and the combined unit list.
-    Option: nest special calls under their parent in the feed.
+20. **UI (read-only):** the special call card shows "Adds units to <type> at <address>" and
+    links to the parent. The parent's detail lists its special calls and the combined unit
+    list. Option: nest special calls under their parent in the feed.
 
-## Phase 6: Notifications with ntfy *(needs D5)*
+## Phase 6: Notifications with ntfy *(D5)*
 
 *(Your item 3.)*
 
-21. **ntfy publisher** in the API's outbox drain: posts title, body, priority, tags and a
-    click link to the incident's `/dispatch/:id` page. Configured with the ntfy server URL,
-    topics and an access token stored as a k8s secret.
-22. **Notification rules** in config: which incidents notify which topic (by category,
-    city, unit, incident type, special call), plus priority mapping (for example working
-    fires as high priority).
-23. *(Later)* Manage rules from the web UI instead of config.
+21. **Run ntfy in the cluster** (its own k8s manifests, reachable from the API and from
+    Justin's Android phone), with an access token stored as a k8s secret.
+22. **Remove the old notifier:** the drain's posts to `notifier_base_url`, the
+    `app/notifier` client code, its settings, and its user / channel / notification tables
+    (dropped by a new migration).
+23. **ntfy publisher** in the API's outbox drain: posts title, body, priority, tags and a
+    click link to the incident's `/dispatch/:id` page.
+24. **Notification rules** in the API config map: which incidents notify which topic (by
+    category, city, unit, incident type, special call), plus priority mapping (for example
+    working fires as high priority). One recipient for now.
+25. *(Future roadmap)* User profiles with notification settings managed from the web UI.
 
 ## Phase 7: Encryption indicator on Traffic
 
@@ -133,24 +150,24 @@ The data mostly exists already. Each live call from trunk-recorder carries an `e
 flag, the API passes it through, and the Recent Calls table shows an "ENC" badge per call.
 What's missing is talkgroup-level knowledge ("this channel is always encrypted").
 
-24. **Track encryption per talkgroup** in the API: record the last-seen encrypted state per
+26. **Track encryption per talkgroup** in the API: record the last-seen encrypted state per
     talkgroup (and optionally import trunk-recorder's talkgroup CSV, where mode `E` / `DE`
     marks encrypted talkgroups).
-25. **UI:** a lock icon next to encrypted talkgroups in Recent Calls, an option to hide
+27. **UI:** a lock icon next to encrypted talkgroups in Recent Calls, an option to hide
     encrypted traffic (the API already supports `hide_encrypted`), and an encrypted count
     per system on the health cards.
 
 ## Phase 8: Traffic and shared polish
 
-26. **Mobile Traffic:** on small screens, show each call as a stacked row (time, talkgroup,
+28. **Mobile Traffic:** on small screens, show each call as a stacked row (time, talkgroup,
     live/duration) instead of the 7-column table that scrolls sideways.
-27. **Traffic history:** load recent ended calls on page open, not only ones seen since the
+29. **Traffic history:** load recent ended calls on page open, not only ones seen since the
     page loaded.
-28. **Shared UI pieces in `core/ui/`:** connection status pill, empty state, error boundary.
+30. **Shared UI pieces in `core/ui/`:** connection status pill, empty state, error boundary.
     Both pages use them instead of their own copies.
-29. **Lighter system cards:** the three large decode-rate rings take a lot of space for one
+31. **Lighter system cards:** the three large decode-rate rings take a lot of space for one
     number each.
-30. **Switch frontend tests to Vitest**, as `WEB_ARCHITECTURE` recommends.
+32. **Switch frontend tests to Vitest**, as `WEB_ARCHITECTURE` recommends.
 
 ---
 
@@ -161,8 +178,8 @@ What's missing is talkgroup-level knowledge ("this channel is always encrypted")
 
 ## Suggested order
 
-1. Phase 0 (quick fixes), in parallel with settling decisions D1–D5
-2. Phase 1 (mobile Dispatch + card redesign)
+1. ~~Phase 0 (quick fixes)~~ done
+2. ~~Phase 1 (mobile Dispatch + card redesign)~~ done
 3. Phase 2 (Dispatch data foundations)
-4. Phases 3–7 in whatever order the decisions are settled; each is independent
+4. Phases 3–7; all decisions are settled and each phase is independent
 5. Phase 8 (polish)
