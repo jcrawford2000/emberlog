@@ -30,13 +30,13 @@ function getApiBaseUrl(): string {
 
 export const API_BASE_URL = getApiBaseUrl();
 
-export async function getJson<T>(path: string, init?: RequestInit): Promise<T> {
+async function get(path: string, accept: string, init?: RequestInit): Promise<Response> {
   const url = new URL(path, API_BASE_URL);
 
   const response = await fetch(url.toString(), {
     ...init,
     headers: {
-      Accept: 'application/json',
+      Accept: accept,
       ...(init?.headers ?? {}),
     },
   });
@@ -49,5 +49,16 @@ export async function getJson<T>(path: string, init?: RequestInit): Promise<T> {
     });
   }
 
+  return response;
+}
+
+export async function getJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await get(path, 'application/json', init);
   return (await response.json()) as T;
+}
+
+/** For binary media such as dispatch audio clips. */
+export async function getBlob(path: string, init?: RequestInit): Promise<Blob> {
+  const response = await get(path, '*/*', init);
+  return response.blob();
 }

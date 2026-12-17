@@ -8,14 +8,14 @@ import {
   HeartPulse,
   Link,
   MapPin,
-  Play,
   Radio,
   Siren,
   Truck,
   Wrench,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
+import { AudioPlayer } from './AudioPlayer';
 import { cityOfUnit, citiesOfIncident } from '../units';
 import { formatFullTimestamp, formatRelativeTime } from '../time';
 import {
@@ -31,6 +31,7 @@ import {
 interface IncidentDetailProps {
   incident: DispatchIncident | null;
   nowMs: number;
+  onPlayAudio?: () => void;
 }
 
 const CATEGORY_ICON: Record<DispatchCategory, LucideIcon> = {
@@ -54,38 +55,6 @@ function formatClock(timestamp: string): string {
   });
 }
 
-function audioName(sourceAudio: string): string {
-  if (!sourceAudio) {
-    return 'Audio reference unavailable';
-  }
-  const parts = sourceAudio.split('/');
-  return parts[parts.length - 1] || sourceAudio;
-}
-
-function Waveform({ category, seed }: { category: DispatchCategory; seed: number }) {
-  const bars = useMemo(() => {
-    let state = seed * 131 + 7;
-    return Array.from({ length: 48 }, (_, index) => {
-      state = (state * 9301 + 49297) % 233280;
-      const envelope = Math.sin((index / 48) * Math.PI);
-      return 18 + Math.round(envelope * (35 + (state / 233280) * 45));
-    });
-  }, [seed]);
-
-  return (
-    <div className="flex h-10 items-center gap-0.5">
-      {bars.map((height, index) => (
-        <span
-          key={index}
-          className={`flex-1 rounded-sm ${index < 17 ? CATEGORY_BG_CLASS[category] : 'bg-white/20'}`}
-          style={{ height: `${height}%` }}
-          aria-hidden
-        />
-      ))}
-    </div>
-  );
-}
-
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="rounded-lg border border-white/10 bg-white/5 p-3">
@@ -95,7 +64,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-export function IncidentDetail({ incident, nowMs }: IncidentDetailProps) {
+export function IncidentDetail({ incident, nowMs, onPlayAudio }: IncidentDetailProps) {
   const [raw, setRaw] = useState(false);
 
   if (!incident) {
@@ -174,24 +143,14 @@ export function IncidentDetail({ incident, nowMs }: IncidentDetailProps) {
       </div>
 
       <div className="rounded-xl border border-white/15 bg-slate-950 p-4">
-        <div className="mb-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45">Audio · segment</div>
-        <div className="flex items-center gap-4">
-          <button
-            type="button"
-            className={`grid h-10 w-10 flex-none place-items-center rounded-full text-white ${CATEGORY_BG_CLASS[category]}`}
-            aria-label="Play dispatch audio segment"
-          >
-            <Play className="ml-0.5 h-5 w-5" aria-hidden />
-          </button>
-          <div className="min-w-0 flex-1">
-            <Waveform category={category} seed={incident.id} />
-            <div className="mt-2 flex justify-between gap-3 font-mono text-[11px] text-white/45">
-              <span>0:00</span>
-              <span className="truncate">{audioName(incident.source_audio)}</span>
-              <span>0:08</span>
-            </div>
-          </div>
-        </div>
+        <div className="mb-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45">Audio</div>
+        <AudioPlayer
+          key={incident.id}
+          incidentId={incident.id}
+          createdAt={incident.created_at}
+          category={category}
+          onPlay={onPlayAudio}
+        />
       </div>
 
       <div>
