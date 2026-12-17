@@ -93,7 +93,7 @@ Shipped in #62 (table), #63 (API endpoints), #64 (transcriber upload) and the we
     waveform computed from the audio in the browser. Replaces the current fake waveform
     and dead play button. Incidents older than 30 days show "Audio no longer available".
 
-## Phase 4: Working map *(D2, D3)* — done, except optional item 17
+## Phase 4: Working map *(D2, D3)* — done, except item 17
 
 15. **Geocode incidents** in the API when they're stored, using the Maricopa County
     geocoder, including intersections ("27th Ave and Indian School"). Only the address is
@@ -104,7 +104,29 @@ Shipped in #62 (table), #63 (API endpoints), #64 (transcriber upload) and the we
     incident location; show "Location not found" when geocoding failed. The tiles are
     OpenStreetMap's own, darkened in the browser: ready-made dark tiles (CARTO) now need an
     API key.
-17. *(Later, optional)* A map view of all incidents currently in the feed.
+17. **Feed map**, before Phase 5: a List / Map switch on the Dispatch page.
+    - Shows incidents dispatched in the last 30 minutes, one pin per address with a count.
+      Another dispatch to the address restarts its 30 minutes. Phase 5 replaces the
+      address match with real links; a special call linked after the pin expired brings the
+      incident back for another 30 minutes.
+    - Clicking a pin opens the incident: beside the map on desktop; on phones Back returns
+      to the map.
+    - Follows the feed's filters, except the time filter. Incidents without a location are
+      counted and listed ("8 not on the map").
+    - Fits all pins when opened and never moves by itself; a "Fit all" button refits. Pins
+      fade with age, and the one being auto-played pulses.
+
+### Auto-play — done
+
+17a. **Auto-play new dispatches**, before Phase 5: a toggle on the Dispatch page plays
+    dispatches as they arrive, one at a time.
+    - Only those matching the feed's filters, except the time filter. Dispatches more than
+      5 minutes old are skipped.
+    - A bar shows what's playing and how many are waiting, opens the incident and can skip.
+    - Playing a clip by hand pauses auto-play and clears the queue. Restarting begins with
+      the next new dispatch.
+    - Off after every page load, because browsers block sound until the user taps. Stops
+      when leaving the Dispatch page.
 
 ## Phase 5: Link Special Calls to the original dispatch *(D4)*
 

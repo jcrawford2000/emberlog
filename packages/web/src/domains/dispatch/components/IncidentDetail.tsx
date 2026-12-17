@@ -33,6 +33,7 @@ interface IncidentDetailProps {
   incident: DispatchIncident | null;
   nowMs: number;
   onPlayAudio?: () => void;
+  liveAudioOn: boolean;
 }
 
 const CATEGORY_ICON: Record<DispatchCategory, LucideIcon> = {
@@ -65,7 +66,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-export function IncidentDetail({ incident, nowMs, onPlayAudio }: IncidentDetailProps) {
+export function IncidentDetail({ incident, nowMs, onPlayAudio, liveAudioOn }: IncidentDetailProps) {
   const [raw, setRaw] = useState(false);
 
   if (!incident) {
@@ -151,6 +152,7 @@ export function IncidentDetail({ incident, nowMs, onPlayAudio }: IncidentDetailP
           createdAt={incident.created_at}
           category={category}
           onPlay={onPlayAudio}
+          liveAudioOn={liveAudioOn}
         />
       </div>
 

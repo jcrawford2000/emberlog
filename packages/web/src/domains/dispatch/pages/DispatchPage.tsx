@@ -1,12 +1,15 @@
-import { ArrowLeft, ArrowUp, BarChart3, ChevronDown } from 'lucide-react';
+import { ArrowLeft, ArrowUp, BarChart3, ChevronDown, Volume2, VolumeX } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { fetchDispatchIncident } from '../api';
 import { DispatchFilters } from '../components/DispatchFilters';
 import { IncidentDetail } from '../components/IncidentDetail';
 import { IncidentFeed } from '../components/IncidentFeed';
+import { NowPlayingBar } from '../components/NowPlayingBar';
 import { useDispatchIncidents } from '../hooks/useDispatchIncidents';
 import { useIsDesktop } from '../hooks/useIsDesktop';
+import { useLiveAudio } from '../hooks/useLiveAudio';
+import { playableQueue } from '../liveAudio';
 import { citiesOfIncident } from '../units';
 import { categoryOfIncidentType, type DispatchCategory } from '../categories';
 import {
@@ -130,12 +133,16 @@ function Header({
   pollIntervalMs,
   statsHidden,
   onToggleStats,
+  liveAudioOn,
+  onToggleLiveAudio,
 }: {
   connectionStatus: 'connecting' | 'live' | 'reconnecting' | 'offline';
   isPollingFallback: boolean;
   pollIntervalMs: number;
   statsHidden: boolean;
   onToggleStats: () => void;
+  liveAudioOn: boolean;
+  onToggleLiveAudio: () => void;
 }) {
   const statusConfig =
     connectionStatus === 'live'
@@ -148,8 +155,25 @@ function Header({
 
   return (
     <div className="flex items-center justify-between gap-3">
-      <h1 className="min-w-0 text-xl font-semibold md:text-2xl">Dispatch Intelligence</h1>
+      <h1 className="min-w-0 text-xl font-semibold md:text-2xl">
+        Dispatch<span className="hidden sm:inline"> Intelligence</span>
+      </h1>
       <div className="flex flex-none items-center gap-2">
+        <button
+          type="button"
+          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm ${
+            liveAudioOn
+              ? 'border-safety bg-safety font-semibold text-black'
+              : 'border-white/20 bg-white/5 text-white/80 hover:bg-white/10'
+          }`}
+          aria-pressed={liveAudioOn}
+          aria-label="Auto-play new dispatches"
+          title={liveAudioOn ? 'Stop playing new dispatches' : 'Play new dispatches as they arrive'}
+          onClick={onToggleLiveAudio}
+        >
+          {liveAudioOn ? <Volume2 className="h-4 w-4" aria-hidden /> : <VolumeX className="h-4 w-4" aria-hidden />}
+          <span className="hidden sm:inline">Auto-play</span>
+        </button>
         <button
           type="button"
           className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/5 px-3 py-1.5 text-sm text-white/80 hover:bg-white/10"
@@ -361,6 +385,13 @@ export function DispatchPage() {
     [filters, incidents, nowMs]
   );
 
+  // Every new dispatch is recent, so the time filter doesn't apply to live audio.
+  const matchesLiveAudio = useCallback(
+    (incident: DispatchIncident) => passesFilters(incident, { ...filters, time: 'all' }, 0),
+    [filters]
+  );
+  const liveAudio = useLiveAudio(incidents, matchesLiveAudio);
+  const liveAudioOn = liveAudio.state === 'on';
   // The URL decides the selection, even when filters hide that incident from the list.
   const routeIncidentInSnapshot = useMemo(
     () => (routeIncidentId === null ? null : incidents.find((incident) => incident.id === routeIncidentId) ?? null),
@@ -409,6 +440,40 @@ export function DispatchPage() {
     }
   };
 
+  const handlePlayAudio = () => {
+    liveAudio.pause();
+    if (isDesktop) {
+      pinSelectedIncident();
+    }
+  };
+
+  const openPlayingIncident = (id: number) => {
+    if (id === routeIncidentId) {
+      return;
+    }
+    if (mobileDetail) {
+      // Keep one Back step between any incident and the list.
+      navigate(`/dispatch/${id}`, { replace: true, state: location.state });
+      return;
+    }
+    handleSelect(id);
+  };
+
+  const nowPlayingBar = (
+    <NowPlayingBar
+      state={liveAudio.state}
+      current={liveAudio.current}
+      waitingCount={playableQueue(liveAudio.queue, matchesLiveAudio, nowMs).length}
+      showWhileWaiting={mobileDetail}
+      onOpen={openPlayingIncident}
+      onSkip={liveAudio.skip}
+      onRestart={liveAudio.start}
+      onStop={liveAudio.stop}
+    />
+  );
+  // Room to scroll the last of the page clear of the bar.
+  const barPadding = liveAudio.state !== 'off' ? 'pb-20' : '';
+
   const showNewIncidents = () => {
     release();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -429,7 +494,7 @@ export function DispatchPage() {
 
   if (mobileDetail) {
     return (
-      <div className="space-y-4">
+      <div className={`space-y-4 ${barPadding}`}>
         <button
           type="button"
           className="inline-flex items-center gap-2 rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-sm font-semibold text-white/85"
@@ -439,7 +504,12 @@ export function DispatchPage() {
           All incidents
         </button>
         {selectedIncident ? (
-          <IncidentDetail incident={selectedIncident} nowMs={nowMs} />
+          <IncidentDetail
+            incident={selectedIncident}
+            nowMs={nowMs}
+            onPlayAudio={handlePlayAudio}
+            liveAudioOn={liveAudioOn}
+          />
         ) : linked.failed ? (
           <div className="rounded-xl border border-dashed border-white/20 p-8 text-center text-sm text-white/55">
             Incident #{routeIncidentId} could not be found.
@@ -451,12 +521,13 @@ export function DispatchPage() {
             <div className="skeleton h-48 w-full" />
           </div>
         )}
+        {nowPlayingBar}
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${barPadding}`}>
       <Header
         connectionStatus={connectionStatus}
         isPollingFallback={isPollingFallback}
@@ -466,6 +537,8 @@ export function DispatchPage() {
           writeStatsHidden(!statsHidden);
           setStatsHidden(!statsHidden);
         }}
+        liveAudioOn={liveAudioOn}
+        onToggleLiveAudio={liveAudioOn ? liveAudio.stop : liveAudio.start}
       />
 
       {statsHidden ? null : <KpiStrip incidents={incidents} nowMs={nowMs} />}
@@ -516,13 +589,19 @@ export function DispatchPage() {
                 {linked.failed ? `Incident #${routeIncidentId} could not be found.` : 'Loading incident…'}
               </div>
             ) : (
-              <IncidentDetail incident={selectedIncident} nowMs={nowMs} onPlayAudio={pinSelectedIncident} />
+              <IncidentDetail
+                incident={selectedIncident}
+                nowMs={nowMs}
+                onPlayAudio={handlePlayAudio}
+                liveAudioOn={liveAudioOn}
+              />
             )}
           </div>
         </div>
       ) : (
         <IncidentFeed incidents={feedIncidents} selectedId={null} nowMs={nowMs} onSelect={handleSelect} />
       )}
+      {nowPlayingBar}
     </div>
   );
 }
