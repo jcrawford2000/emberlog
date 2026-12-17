@@ -1,4 +1,5 @@
 import type { EventEnvelope } from '../../core/realtime/types';
+import { normalizeLocation } from './location';
 import {
   DispatchIncidentSchema,
   type DispatchIncident,
@@ -34,6 +35,7 @@ export function normalizeIncident(input: unknown): DispatchIncident | null {
     channel: typeof record.channel === 'string' ? record.channel : 'Unknown',
     incident_type: typeof record.incident_type === 'string' ? record.incident_type : 'Unknown',
     address: typeof record.address === 'string' ? record.address : 'Unknown address',
+    ...normalizeLocation(record),
     source_audio: typeof record.source_audio === 'string' ? record.source_audio : '',
     original_text: typeof record.original_text === 'string' ? record.original_text : '',
     transcript: typeof record.transcript === 'string' ? record.transcript : '',
