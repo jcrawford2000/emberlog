@@ -4,11 +4,12 @@ from typing import Any
 
 from psycopg.types.json import Json
 
+from emberlog_api.app.services.geocoder import GeocodeResult
 from emberlog_api.models.incident import IncidentIn, IncidentOut, NewIncident
 
 SQL_INSERT = """
-INSERT INTO incidents (dispatched_at, special_call, units, channel, incident_type, address, source_audio, original_text, transcript, parsed)
-VALUES (%(dispatched_at)s, %(special_call)s, %(units)s, %(channel)s, %(incident_type)s, %(address)s, %(source_audio)s, %(original_text)s, %(transcript)s, %(parsed)s)
+INSERT INTO incidents (dispatched_at, special_call, units, channel, incident_type, address, source_audio, original_text, transcript, parsed, lat, lon, geocode_status)
+VALUES (%(dispatched_at)s, %(special_call)s, %(units)s, %(channel)s, %(incident_type)s, %(address)s, %(source_audio)s, %(original_text)s, %(transcript)s, %(parsed)s, %(lat)s, %(lon)s, %(geocode_status)s)
 RETURNING id, created_at
 """
 
@@ -19,7 +20,7 @@ RETURNING id
 """
 
 SQL_SELECT_INCIDENT = """
-SELECT id, dispatched_at, special_call, units, channel, incident_type, address, source_audio, original_text, transcript, parsed, created_at
+SELECT id, dispatched_at, special_call, units, channel, incident_type, address, source_audio, original_text, transcript, parsed, created_at, lat, lon, geocode_status
 FROM incidents
 WHERE id=%(id)s
 """
@@ -27,7 +28,9 @@ WHERE id=%(id)s
 log = logging.getLogger("emberlog_api.v1.db.repositories.incidents")
 
 
-async def insert_incident(pool, payload: IncidentIn) -> dict[str, Any]:
+async def insert_incident(
+    pool, payload: IncidentIn, geocoded: GeocodeResult | None = None
+) -> dict[str, Any]:
     log.debug("Inserting new incident")
     params = {
         "dispatched_at": payload.dispatched_at,
@@ -40,6 +43,9 @@ async def insert_incident(pool, payload: IncidentIn) -> dict[str, Any]:
         "original_text": payload.original_text,
         "transcript": payload.transcript,
         "parsed": Json(payload.parsed),
+        "lat": geocoded.lat if geocoded else None,
+        "lon": geocoded.lon if geocoded else None,
+        "geocode_status": geocoded.status if geocoded else None,
     }
     async with pool.connection() as conn:
         async with conn.cursor() as cur:
@@ -84,6 +90,9 @@ async def select_incident(pool, incident_id: int) -> IncidentOut:
                 transcript=row[9],
                 parsed=row[10],
                 created_at=row[11],
+                lat=row[12],
+                lon=row[13],
+                geocode_status=row[14],
             )
 
 
@@ -130,7 +139,7 @@ async def list_incidents(
 
     sql_select = f"""
     SELECT id, dispatched_at, special_call, units, channel, incident_type, address,
-           source_audio, original_text, transcript, parsed, created_at
+           source_audio, original_text, transcript, parsed, created_at, lat, lon, geocode_status
     FROM incidents{where_clause}
     ORDER BY dispatched_at DESC
     LIMIT %(limit)s OFFSET %(offset)s
@@ -165,6 +174,9 @@ async def list_incidents(
                     transcript=row[9],
                     parsed=row[10],
                     created_at=row[11],
+                    lat=row[12],
+                    lon=row[13],
+                    geocode_status=row[14],
                 )
                 for row in rows
             ]

@@ -94,8 +94,8 @@ and #60 (header, collapsible stats, phone card layout). Web 0.2.6.
 ## Phase 4: Working map *(D2, D3)*
 
 15. **Geocode incidents** in the API when they're stored, using the Maricopa County
-    geocoder. Send the city inferred from the units with the address, and handle
-    intersections ("27th Ave and Indian School"). Save `lat`, `lon` and a
+    geocoder, including intersections ("27th Ave and Indian School"). Only the address is
+    sent: crews often cross city lines, and adding the unit's city lost good matches. Save `lat`, `lon` and a
     `geocode_status` (ok / not found / error), all nullable. Backfill existing incidents
     with a one-off script.
 16. **Map in the incident detail** (Leaflet, OSM tiles, dark style), with a pin at the

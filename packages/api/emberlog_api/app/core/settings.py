@@ -42,6 +42,15 @@ class Settings(BaseSettings):
     incident_audio_retention_days: int = 30
     incident_audio_max_bytes: int = 2_000_000
 
+    # address lookup for new incidents. Set GEOCODER_URL to "" to turn it off.
+    geocoder_url: str = (
+        "https://gis.maricopa.gov/arcgis/rest/services/Geocode/"
+        "MaricopaCountyGeocodeService/GeocodeServer/findAddressCandidates"
+    )
+    # Longest a new incident waits for its location before being stored without
+    # one. Keep it well under the transcriber's 10 s request timeout.
+    geocoder_timeout_seconds: float = 3.0
+
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",
         env_file_encoding="utf-8",

@@ -1,6 +1,6 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
@@ -54,6 +54,11 @@ class IncidentOut(BaseModel):
     transcript: Optional[str]
     parsed: Optional[dict] = None
     created_at: datetime
+    # WGS 84 degrees, set only when geocode_status is "ok".
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+    # None when the address was never looked up.
+    geocode_status: Optional[Literal["ok", "not_found", "error"]] = None
 
     @field_serializer("dispatched_at")
     def serialize_dispatched_at(self, value: datetime) -> str:

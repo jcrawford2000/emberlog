@@ -223,13 +223,17 @@ The dispatch domain MUST remain generic. Region/system-specific semantics belong
   "original_text": "string",
   "transcript": "string",
   "parsed": {},
-  "created_at": "ISO-8601 UTC string"
+  "created_at": "ISO-8601 UTC string",
+  "lat": 33.458256,
+  "lon": -112.01126,
+  "geocode_status": "ok"
 }
 ```
 
 Notes:
 - `source_audio` is the current stable reference to the source call audio. A future audio object MAY add richer object/stream metadata without changing the meaning of this field.
 - `dispatched_at` represents the dispatch wall-clock time. Producers MUST include an explicit timezone offset; region adapters MAY preserve local dispatch time (for example, Phoenix dispatch timestamps as `-07:00`) rather than converting the payload field to UTC. The envelope `timestamp` remains UTC and is the canonical event occurrence time.
+- `lat`, `lon` and `geocode_status` are optional and nullable; see the API contract for their meaning.
 - `correlation_id`, when present, belongs on the event envelope and links the incident to related traffic events.
 - `parsed` is the adapter sandbox: it may contain region-specific extraction, but consumers must treat it as optional and non-canonical.
 

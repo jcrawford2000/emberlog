@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI
 
 from emberlog_api.app.db.pool import build_pool
@@ -19,6 +20,7 @@ async def lifespan(app: FastAPI):
     pool = build_pool()
     await pool.open(wait=True)
     app.state.pool = pool
+    app.state.geocoder_client = httpx.AsyncClient()
     nc = NotifierClient()
 
     # 2) build router (map event types -> handlers)
@@ -48,4 +50,5 @@ async def lifespan(app: FastAPI):
         except asyncio.CancelledError:
             pass
         await drain.stop()
+        await app.state.geocoder_client.aclose()
         await pool.close()
