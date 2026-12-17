@@ -116,6 +116,11 @@ Shipped in #62 (table), #63 (API endpoints), #64 (transcriber upload) and the we
     - Fits all pins when opened and never moves by itself; a "Fit all" button refits. Pins
       fade with age, and the one being auto-played pulses.
 
+### Location recovery — proposed
+
+17b. **Recover locations the geocoder can't find**, usually misheard street names, and show
+    them as inferred. Plan and test results: `LOCATION_RECOVERY.md`.
+
 ### Auto-play — done
 
 17a. **Auto-play new dispatches**, before Phase 5: a toggle on the Dispatch page plays
