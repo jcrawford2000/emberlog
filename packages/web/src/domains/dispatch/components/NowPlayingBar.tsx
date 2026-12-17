@@ -6,8 +6,6 @@ interface NowPlayingBarProps {
   state: LiveAudioState;
   current: DispatchIncident | null;
   waitingCount: number;
-  /** Also show the bar between dispatches, for views without the auto-play button. */
-  showWhileWaiting: boolean;
   onOpen: (id: number) => void;
   onSkip: () => void;
   onRestart: () => void;
@@ -17,18 +15,20 @@ interface NowPlayingBarProps {
 const BUTTON_CLASS =
   'inline-flex h-10 flex-none items-center gap-1.5 rounded-lg border border-white/20 bg-white/5 px-3 text-sm font-semibold text-white/85 hover:bg-white/10';
 
-/** Live audio status, fixed to the bottom of the page. */
+/**
+ * Live audio status. Stays up between dispatches, at the same height, so the feed below
+ * doesn't jump whenever a clip starts or ends.
+ */
 export function NowPlayingBar({
   state,
   current,
   waitingCount,
-  showWhileWaiting,
   onOpen,
   onSkip,
   onRestart,
   onStop,
 }: NowPlayingBarProps) {
-  if (!current && state !== 'paused' && !(state === 'on' && showWhileWaiting)) {
+  if (state === 'off') {
     return null;
   }
 
@@ -36,25 +36,26 @@ export function NowPlayingBar({
     <div
       role="region"
       aria-label="Live audio"
-      className="fixed inset-x-4 bottom-4 z-30 mx-auto flex max-w-xl items-center gap-2 rounded-xl border border-white/20 bg-slate-900 p-2 pl-3 shadow-2xl"
+      className="flex items-center gap-2 rounded-xl border border-white/10 bg-slate-900/85 p-2 pl-4"
     >
       {current ? (
         <>
           <Volume2 className="h-5 w-5 flex-none text-safety" aria-hidden />
           <button
             type="button"
-            className="min-w-0 flex-1 px-1 text-left"
+            className="h-10 min-w-0 flex-1 truncate px-1 text-left text-sm font-bold text-white"
             title="Open this incident"
             onClick={() => onOpen(current.id)}
           >
-            <span className="block truncate text-sm font-bold text-white">
-              {current.address || 'Address not parsed'}
-            </span>
-            <span className="block truncate text-xs text-white/55">
-              {waitingCount > 0 ? `${waitingCount} waiting · ` : ''}
-              {current.incident_type}
-            </span>
+            {current.incident_type || 'Unknown type'}
           </button>
+          {waitingCount > 0 ? (
+            <span className="flex-none text-xs text-white/55" title={`${waitingCount} waiting`}>
+              {/* phones: leave the room to the incident type */}
+              <span className="sm:hidden">+{waitingCount}</span>
+              <span className="hidden sm:inline">{waitingCount} waiting</span>
+            </span>
+          ) : null}
           <button type="button" className={BUTTON_CLASS} aria-label="Skip this dispatch" onClick={onSkip}>
             <SkipForward className="h-4 w-4" aria-hidden />
             <span className="hidden sm:inline">Skip</span>
@@ -62,8 +63,8 @@ export function NowPlayingBar({
         </>
       ) : state === 'on' ? (
         <>
-          <Volume2 className="h-5 w-5 flex-none text-safety" aria-hidden />
-          <span className="min-w-0 flex-1 px-1 text-sm text-white/85">Waiting for new dispatches</span>
+          <Volume2 className="h-5 w-5 flex-none text-white/55" aria-hidden />
+          <span className="min-w-0 flex-1 px-1 text-sm text-white/55">Waiting for new dispatches</span>
         </>
       ) : (
         <>

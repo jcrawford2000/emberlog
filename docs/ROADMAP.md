@@ -122,7 +122,8 @@ Shipped in #62 (table), #63 (API endpoints), #64 (transcriber upload) and the we
     dispatches as they arrive, one at a time.
     - Only those matching the feed's filters, except the time filter. Dispatches more than
       5 minutes old are skipped.
-    - A bar shows what's playing and how many are waiting, opens the incident and can skip.
+    - While it's on, a bar under the page title shows the incident type being played and how
+      many are waiting, opens the incident and can skip.
     - Playing a clip by hand pauses auto-play and clears the queue. Restarting begins with
       the next new dispatch.
     - Off after every page load, because browsers block sound until the user taps. Stops

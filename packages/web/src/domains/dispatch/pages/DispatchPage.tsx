@@ -464,15 +464,12 @@ export function DispatchPage() {
       state={liveAudio.state}
       current={liveAudio.current}
       waitingCount={playableQueue(liveAudio.queue, matchesLiveAudio, nowMs).length}
-      showWhileWaiting={mobileDetail}
       onOpen={openPlayingIncident}
       onSkip={liveAudio.skip}
       onRestart={liveAudio.start}
       onStop={liveAudio.stop}
     />
   );
-  // Room to scroll the last of the page clear of the bar.
-  const barPadding = liveAudio.state !== 'off' ? 'pb-20' : '';
 
   const showNewIncidents = () => {
     release();
@@ -494,7 +491,7 @@ export function DispatchPage() {
 
   if (mobileDetail) {
     return (
-      <div className={`space-y-4 ${barPadding}`}>
+      <div className="space-y-4">
         <button
           type="button"
           className="inline-flex items-center gap-2 rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-sm font-semibold text-white/85"
@@ -503,6 +500,7 @@ export function DispatchPage() {
           <ArrowLeft className="h-4 w-4" aria-hidden />
           All incidents
         </button>
+        {nowPlayingBar}
         {selectedIncident ? (
           <IncidentDetail
             incident={selectedIncident}
@@ -521,13 +519,12 @@ export function DispatchPage() {
             <div className="skeleton h-48 w-full" />
           </div>
         )}
-        {nowPlayingBar}
       </div>
     );
   }
 
   return (
-    <div className={`space-y-6 ${barPadding}`}>
+    <div className="space-y-6">
       <Header
         connectionStatus={connectionStatus}
         isPollingFallback={isPollingFallback}
@@ -540,6 +537,8 @@ export function DispatchPage() {
         liveAudioOn={liveAudioOn}
         onToggleLiveAudio={liveAudioOn ? liveAudio.stop : liveAudio.start}
       />
+
+      {nowPlayingBar}
 
       {statsHidden ? null : <KpiStrip incidents={incidents} nowMs={nowMs} />}
 
@@ -601,7 +600,6 @@ export function DispatchPage() {
       ) : (
         <IncidentFeed incidents={feedIncidents} selectedId={null} nowMs={nowMs} onSelect={handleSelect} />
       )}
-      {nowPlayingBar}
     </div>
   );
 }

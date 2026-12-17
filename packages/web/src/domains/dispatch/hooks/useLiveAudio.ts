@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ApiError } from '../../../core/api/client';
 import { fetchIncidentAudio } from '../api';
 import { playableQueue, takeUnseen } from '../liveAudio';
@@ -78,7 +78,8 @@ export function useLiveAudio(incidents: DispatchIncident[], matches: (incident: 
     }
   }, [incidents, matches, state]);
 
-  useEffect(() => {
+  // Before paint, so the status doesn't flash "waiting" between two queued clips.
+  useLayoutEffect(() => {
     if (state !== 'on' || current || queue.length === 0) {
       return;
     }
