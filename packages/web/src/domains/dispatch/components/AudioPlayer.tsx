@@ -9,6 +9,8 @@ interface AudioPlayerProps {
   createdAt: string;
   category: DispatchCategory;
   onPlay?: () => void;
+  /** Live audio is on: stop this clip so the two don't overlap. */
+  liveAudioOn: boolean;
 }
 
 const ARROW_SEEK_SECONDS = 1;
@@ -21,12 +23,14 @@ function ReadyPlayer({
   decodedDuration,
   category,
   onPlay,
+  liveAudioOn,
 }: {
   url: string;
   levels: number[] | null;
   decodedDuration: number | null;
   category: DispatchCategory;
   onPlay?: () => void;
+  liveAudioOn: boolean;
 }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
@@ -49,6 +53,12 @@ function ReadyPlayer({
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [playing]);
+
+  useEffect(() => {
+    if (liveAudioOn) {
+      audioRef.current?.pause();
+    }
+  }, [liveAudioOn]);
 
   const togglePlay = () => {
     const element = audioRef.current;
@@ -150,7 +160,7 @@ function ReadyPlayer({
 }
 
 /** Plays one incident's dispatch audio. Give it `key={incident.id}` so switching incidents stops playback. */
-export function AudioPlayer({ incidentId, createdAt, category, onPlay }: AudioPlayerProps) {
+export function AudioPlayer({ incidentId, createdAt, category, onPlay, liveAudioOn }: AudioPlayerProps) {
   const { audio, retry } = useIncidentAudio(incidentId, createdAt);
 
   if (audio.status === 'ready') {
@@ -161,6 +171,7 @@ export function AudioPlayer({ incidentId, createdAt, category, onPlay }: AudioPl
         decodedDuration={audio.duration}
         category={category}
         onPlay={onPlay}
+        liveAudioOn={liveAudioOn}
       />
     );
   }
