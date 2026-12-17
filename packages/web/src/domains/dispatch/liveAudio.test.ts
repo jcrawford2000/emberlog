@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LIVE_MAX_AGE_MS, playableQueue, takeUnseen } from './liveAudio.ts';
+import { LIVE_MAX_DELAY_MS, LIVE_MAX_WAIT_MS, playableQueue, takeUnseen } from './liveAudio.ts';
 
 const NOW = Date.parse('2026-12-17T17:00:00Z');
-const incident = (id: number, ageMs = 0) => ({ id, dispatched_at: new Date(NOW - ageMs).toISOString() });
+const incident = (id: number, { waitedMs = 0, delayMs = 30_000 } = {}) => ({
+  id,
+  dispatched_at: new Date(NOW - waitedMs - delayMs).toISOString(),
+  created_at: new Date(NOW - waitedMs).toISOString(),
+});
 const ids = (incidents: { id: number }[]) => incidents.map(({ id }) => id);
 const all = () => true;
 
@@ -21,8 +25,21 @@ test('takeUnseen leaves the feed order alone', () => {
   assert.deepEqual(ids(feed), [2, 1]);
 });
 
-test('playableQueue drops dispatches over five minutes old', () => {
-  const queue = [incident(1, LIVE_MAX_AGE_MS + 1), incident(2, LIVE_MAX_AGE_MS), incident(3)];
+test('playableQueue drops dispatches that waited over five minutes', () => {
+  const queue = [
+    incident(1, { waitedMs: LIVE_MAX_WAIT_MS + 1 }),
+    incident(2, { waitedMs: LIVE_MAX_WAIT_MS }),
+    incident(3),
+  ];
+  assert.deepEqual(ids(playableQueue(queue, all, NOW)), [2, 3]);
+});
+
+test('playableQueue keeps late arrivals from a long recording, but not recovered ones', () => {
+  const queue = [
+    incident(1, { delayMs: LIVE_MAX_DELAY_MS + 1 }),
+    incident(2, { delayMs: LIVE_MAX_DELAY_MS, waitedMs: LIVE_MAX_WAIT_MS }),
+    incident(3, { delayMs: 6 * 60_000 }),
+  ];
   assert.deepEqual(ids(playableQueue(queue, all, NOW)), [2, 3]);
 });
 
@@ -32,5 +49,6 @@ test('playableQueue drops dispatches the filters now hide', () => {
 });
 
 test('playableQueue drops an unreadable timestamp', () => {
-  assert.deepEqual(playableQueue([{ id: 1, dispatched_at: 'soon' }], all, NOW), []);
+  const good = incident(1);
+  assert.deepEqual(playableQueue([{ ...good, dispatched_at: 'soon' }, { ...good, created_at: '' }], all, NOW), []);
 });
