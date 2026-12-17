@@ -1,11 +1,20 @@
 // Pure queue rules for playing new dispatches as they arrive.
 
-/** Too old to call live: e.g. after a burst, or recordings recovered after an outage. */
-export const LIVE_MAX_AGE_MS = 5 * 60_000;
+/** How long a dispatch may wait in the queue before it's no longer worth playing. */
+export const LIVE_MAX_WAIT_MS = 5 * 60_000;
+
+/**
+ * How late a dispatch may arrive. Busy channels make one long recording, so its first
+ * dispatches arrive minutes after they aired; recordings recovered after an outage are
+ * much older than that.
+ */
+export const LIVE_MAX_DELAY_MS = 15 * 60_000;
 
 interface Queueable {
   id: number;
   dispatched_at: string;
+  /** When the API stored it, which is when it reached the feed. */
+  created_at: string;
 }
 
 type Matches<T> = (incident: T) => boolean;
@@ -20,10 +29,12 @@ export function takeUnseen<T extends Queueable>(incidents: T[], seenIds: Set<num
   return unseen.sort((left, right) => left.id - right.id);
 }
 
-/** The queue without dispatches that went stale or no longer match the filters. */
+/** The queue without dispatches that arrived too late, waited too long or no longer match the filters. */
 export function playableQueue<T extends Queueable>(queue: T[], matches: Matches<T>, nowMs: number): T[] {
   return queue.filter((incident) => {
-    const dispatchedMs = Date.parse(incident.dispatched_at);
-    return Number.isFinite(dispatchedMs) && nowMs - dispatchedMs <= LIVE_MAX_AGE_MS && matches(incident);
+    const arrivedMs = Date.parse(incident.created_at);
+    const delayMs = arrivedMs - Date.parse(incident.dispatched_at);
+    // An unreadable time gives NaN, which fails both comparisons.
+    return nowMs - arrivedMs <= LIVE_MAX_WAIT_MS && delayMs <= LIVE_MAX_DELAY_MS && matches(incident);
   });
 }

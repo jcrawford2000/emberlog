@@ -120,8 +120,8 @@ Shipped in #62 (table), #63 (API endpoints), #64 (transcriber upload) and the we
 
 17a. **Auto-play new dispatches**, before Phase 5: a toggle on the Dispatch page plays
     dispatches as they arrive, one at a time.
-    - Only those matching the feed's filters, except the time filter. Dispatches more than
-      5 minutes old are skipped.
+    - Only those matching the feed's filters, except the time filter. Dispatches that waited
+      more than 5 minutes in the queue, or arrived more than 15 minutes late, are skipped.
     - While it's on, a bar under the page title shows the incident type being played and how
       many are waiting, opens the incident and can skip.
     - Playing a clip by hand pauses auto-play and clears the queue. Restarting begins with
