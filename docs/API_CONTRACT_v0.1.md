@@ -100,6 +100,12 @@ through the canonical `GET /api/v1/sse` stream with `domain=dispatch` or
 `event_type=dispatch.incident.created`. Legacy raw incident streams are deprecated
 and MUST NOT be used by new clients.
 
+Each incident carries its location, looked up from its address when it is stored:
+
+-   `geocode_status`: `ok`, `not_found` (no match the API trusts), `error` (the geocoder
+    was unreachable) or `null` (never looked up, e.g. no address).
+-   `lat`, `lon`: WGS 84 degrees, set only when `geocode_status` is `ok`, otherwise `null`.
+
 ### Dispatch audio clips
 
 Each incident MAY have one audio clip: the dispatch's own cut of the recording, encoded

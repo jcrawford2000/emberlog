@@ -4,6 +4,7 @@ from datetime import datetime
 from emberlog_api.app.api.v1.routers.sse import publish_dispatch_incident_created
 from emberlog_api.app.db.pool import get_pool
 from emberlog_api.app.db.repositories import incidents
+from emberlog_api.app.services.geocoder import geocode_incident, get_geocoder_client
 from emberlog_api.models.incident import (
     IncidentIn,
     IncidentListOut,
@@ -13,6 +14,7 @@ from emberlog_api.models.incident import (
     NewIncident,
 )
 from emberlog_api.utils.loggersetup import configure_logging
+import httpx
 from fastapi import APIRouter, Depends, Query, Request, status
 from psycopg_pool import AsyncConnectionPool
 
@@ -66,9 +68,16 @@ async def get_incident(incident_id: int, pool: AsyncConnectionPool = Depends(get
     name="create_incident",
 )
 async def create_incident(
-    request: Request, payload: IncidentIn, pool: AsyncConnectionPool = Depends(get_pool)
+    request: Request,
+    payload: IncidentIn,
+    pool: AsyncConnectionPool = Depends(get_pool),
+    geocoder_client: httpx.AsyncClient = Depends(get_geocoder_client),
 ):
-    resp = await incidents.insert_incident(pool=pool, payload=payload)
+    # Before storing, so the created event already carries the location.
+    geocoded = await geocode_incident(geocoder_client, payload.address)
+    resp = await incidents.insert_incident(
+        pool=pool, payload=payload, geocoded=geocoded
+    )
     resp_id = resp["id"]
     resp_created_at = resp["created_at"]
     location = request.url_for("get_incident", incident_id=resp_id)
@@ -88,6 +97,9 @@ async def create_incident(
         transcript=payload.transcript,
         parsed=payload.parsed,
         created_at=new_incident.created_at,
+        lat=geocoded.lat if geocoded else None,
+        lon=geocoded.lon if geocoded else None,
+        geocode_status=geocoded.status if geocoded else None,
     )
     await publish_dispatch_incident_created(incident)
 
