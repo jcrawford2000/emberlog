@@ -93,7 +93,7 @@ Shipped in #62 (table), #63 (API endpoints), #64 (transcriber upload) and the we
     waveform computed from the audio in the browser. Replaces the current fake waveform
     and dead play button. Incidents older than 30 days show "Audio no longer available".
 
-## Phase 4: Working map *(D2, D3)*
+## Phase 4: Working map *(D2, D3)* — done, except optional item 17
 
 15. **Geocode incidents** in the API when they're stored, using the Maricopa County
     geocoder, including intersections ("27th Ave and Indian School"). Only the address is
@@ -101,7 +101,9 @@ Shipped in #62 (table), #63 (API endpoints), #64 (transcriber upload) and the we
     `geocode_status` (ok / not found / error), all nullable. Backfill existing incidents
     with a one-off script.
 16. **Map in the incident detail** (Leaflet, OSM tiles, dark style), with a pin at the
-    incident location; show "Location not found" when geocoding failed.
+    incident location; show "Location not found" when geocoding failed. The tiles are
+    OpenStreetMap's own, darkened in the browser: ready-made dark tiles (CARTO) now need an
+    API key.
 17. *(Later, optional)* A map view of all incidents currently in the feed.
 
 ## Phase 5: Link Special Calls to the original dispatch *(D4)*

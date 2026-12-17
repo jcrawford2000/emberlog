@@ -7,7 +7,7 @@ import {
   Flame,
   HeartPulse,
   Link,
-  MapPin,
+  MapPinOff,
   Radio,
   Siren,
   Truck,
@@ -16,10 +16,11 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { AudioPlayer } from './AudioPlayer';
+import { IncidentMap } from './IncidentMap';
+import { missingLocationLabel } from '../location';
 import { cityOfUnit, citiesOfIncident } from '../units';
 import { formatFullTimestamp, formatRelativeTime } from '../time';
 import {
-  CATEGORY_BG_CLASS,
   CATEGORY_COLOR_CLASS,
   categoryOfIncidentType,
   type DispatchCategory,
@@ -101,7 +102,7 @@ export function IncidentDetail({ incident, nowMs, onPlayAudio }: IncidentDetailP
         ) : null}
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[1fr_13rem]">
+      <div className="grid gap-4 xl:grid-cols-2">
         <dl className="grid gap-3 sm:grid-cols-2">
           <Field label="City">
             <span className="inline-flex items-center gap-1">
@@ -127,19 +128,19 @@ export function IncidentDetail({ incident, nowMs, onPlayAudio }: IncidentDetailP
             </Field>
           </div>
         </dl>
-        <div className="relative min-h-36 overflow-hidden rounded-xl border border-white/15 bg-slate-950">
-          {/* TODO: Replace placeholder with geocoded tile provider once address geocoding is part of the contract. */}
-          <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.04)_1px,transparent_1px)] bg-[size:24px_24px]" />
-          <div className="absolute inset-0 grid place-items-center p-4 text-center">
-            <div>
-              <MapPin className={`mx-auto h-7 w-7 ${CATEGORY_BG_CLASS[category].replace('bg-', 'text-')}`} aria-hidden />
-              <p className="mt-2 text-xs font-semibold text-white/70">{incident.address}</p>
-            </div>
+        {incident.lat !== null && incident.lon !== null ? (
+          <IncidentMap
+            lat={incident.lat}
+            lon={incident.lon}
+            address={incident.address}
+            category={category}
+          />
+        ) : (
+          <div className="flex min-h-24 items-center justify-center gap-2 rounded-xl border border-dashed border-white/15 bg-slate-950 p-4 text-sm text-white/55">
+            <MapPinOff className="h-4 w-4" aria-hidden />
+            {missingLocationLabel(incident.geocode_status)}
           </div>
-          <span className="absolute left-3 top-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/35">
-            Map · placeholder
-          </span>
-        </div>
+        )}
       </div>
 
       <div className="rounded-xl border border-white/15 bg-slate-950 p-4">
