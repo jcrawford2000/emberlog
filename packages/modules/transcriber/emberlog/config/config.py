@@ -28,6 +28,12 @@ class Settings(BaseSettings):
     api_base_url: str = "http://localhost:8080/api/v1"
     # Post incidents to the API. Set false to run outbox-only (e.g. shadow mode).
     api_sink_enabled: bool = True
+    # After posting an incident, upload its dispatch's audio (Opus) so the web
+    # app can play it. Failures are logged and never block the incident.
+    audio_upload_enabled: bool = True
+    # ~28 KB per dispatch; about 1.8 GB in the API at ~2,100 dispatches/day x 30 days
+    audio_opus_bitrate: str = "16k"
+    audio_upload_attempts: int = 3
 
     # Dispatch splitting: "text" (channel bookends in the transcript) or
     # "transmissions" (one dispatch per transmission in trunk-recorder's call
