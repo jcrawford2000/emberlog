@@ -1,6 +1,6 @@
 # Emberlog Web Roadmap
 
-**Status:** Phases 0 and 1 done (web 0.2.6). Decisions D1–D5 settled 2026-12-10.
+**Status:** Phases 0, 1 and 3 done. Decisions D1–D5 settled 2026-12-10.
 **Date:** 2026-12-04 (updated 2026-12-10)
 **Scope:** `packages/web`, plus the API and transcriber changes the web features depend on
 
@@ -73,7 +73,9 @@ and #60 (header, collapsible stats, phone card layout). Web 0.2.6.
      looking like normal data.
    - Built mobile-first, so it pairs with item 7.
 
-## Phase 3: Working audio player *(D1)*
+## Phase 3: Working audio player *(D1)* — done
+
+Shipped in #62 (table), #63 (API endpoints), #64 (transcriber upload) and the web player PR.
 
 12. **API audio storage and endpoints.** Two PRs, per the API's rule that new tables
     ship separately:

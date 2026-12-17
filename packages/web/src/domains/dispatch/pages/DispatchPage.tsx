@@ -393,6 +393,14 @@ export function DispatchPage() {
     navigate(`/dispatch/${id}`, { state: { fromList: true } satisfies LocationState });
   };
 
+  // Desktop with nothing in the URL follows the newest incident; stay on the one
+  // being played so the next dispatch doesn't cut it off.
+  const pinSelectedIncident = () => {
+    if (routeIncidentId === null && selectedIncident) {
+      handleSelect(selectedIncident.id);
+    }
+  };
+
   const handleBack = () => {
     if ((location.state as LocationState)?.fromList) {
       navigate(-1);
@@ -508,7 +516,7 @@ export function DispatchPage() {
                 {linked.failed ? `Incident #${routeIncidentId} could not be found.` : 'Loading incident…'}
               </div>
             ) : (
-              <IncidentDetail incident={selectedIncident} nowMs={nowMs} />
+              <IncidentDetail incident={selectedIncident} nowMs={nowMs} onPlayAudio={pinSelectedIncident} />
             )}
           </div>
         </div>

@@ -1,4 +1,4 @@
-import { getJson } from '../../core/api/client';
+import { getBlob, getJson } from '../../core/api/client';
 import { normalizeIncident } from './recentIncidents';
 import type { DispatchIncident, DispatchIncidentList } from './types';
 
@@ -31,4 +31,9 @@ export async function fetchDispatchIncidents(): Promise<DispatchIncidentList> {
 export async function fetchDispatchIncident(id: number): Promise<DispatchIncident | null> {
   const response = await getJson<unknown>(`/api/v1/incidents/${id}`);
   return normalizeIncident(response);
+}
+
+/** The incident's dispatch clip (Opus in Ogg). Rejects with a 404 ApiError if there is none. */
+export async function fetchIncidentAudio(id: number, signal?: AbortSignal): Promise<Blob> {
+  return getBlob(`/api/v1/incidents/${id}/audio`, { signal });
 }
