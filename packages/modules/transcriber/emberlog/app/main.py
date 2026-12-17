@@ -57,11 +57,15 @@ async def _run() -> None:
         scan_existing=settings.scan_existing_on_start,
     )
     watcher = DirectoryWatcher(watch_cfg, q)
-    await watcher.start()
 
     # Spin up workers
     workers = [Worker(q, f"W{i+1}") for i in range(settings.concurrency)]
     tasks = [asyncio.create_task(w.run()) for w in workers]
+
+    # Watch before scanning, and scan in the background: a long backlog must not
+    # delay new calls or leave a gap in which they go unseen.
+    await watcher.start()
+    scan_task = asyncio.create_task(_scan(watcher))
 
     stop_event = asyncio.Event()
 
@@ -80,11 +84,20 @@ async def _run() -> None:
             pass
 
     await stop_event.wait()
+    scan_task.cancel()
     await watcher.stop()
     await q.join()
     for t in tasks:
         t.cancel()
     log.info("All done, bye.")
+
+
+async def _scan(watcher: DirectoryWatcher) -> None:
+    """Run the startup scan; a failure is logged and live processing carries on."""
+    try:
+        await watcher.scan()
+    except Exception:  # pylint: disable=broad-except
+        log.exception("Startup scan failed; still watching for new files")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -176,8 +189,8 @@ async def _run_demo(
         include_api_sink=with_api,
     )
     worker_task = asyncio.create_task(worker.run())
-    await watcher.start()
-    # Demo mode is one-shot: process startup scan only, then stop watching.
+    # Demo mode is one-shot: process startup scan only, without watching.
+    await watcher.scan()
     await watcher.stop()
     await q.join()
     worker_task.cancel()

@@ -28,6 +28,8 @@ logger = logging.getLogger("emberlog.watch.watcher")
 
 STABILITY_CHECK_SECS = 0.25
 STABILITY_ITERATIONS = 1
+# How often the startup scan checks whether the queue has room for a backlog file.
+SCAN_POLL_SECS = 0.25
 
 # Accept YYYY/M/D with NO zero padding for M/D, anywhere under inbox
 DATE_DIR_RE = re.compile(
@@ -79,6 +81,29 @@ def _coerce_path(p: Any) -> Path:
     return Path(os.fspath(p))
 
 
+class _Claims:
+    """Keeps the startup scan and the live watcher from enqueuing the same file twice.
+
+    Keyed on ctime as well as path: moving a recording out of the inbox and back
+    changes its ctime, so a deliberate requeue is still accepted.
+    """
+
+    MAX = 10_000
+
+    def __init__(self) -> None:
+        self._seen: dict[tuple[str, int], None] = {}
+
+    def take(self, path: Path) -> bool:
+        """Claim the file; False if it was already claimed."""
+        key = (str(path), path.stat().st_ctime_ns)
+        if key in self._seen:
+            return False
+        self._seen[key] = None
+        if len(self._seen) > self.MAX:
+            del self._seen[next(iter(self._seen))]  # oldest
+        return True
+
+
 @dataclass
 class WatchConfig:
     """Configuration for directory watching.
@@ -86,7 +111,7 @@ class WatchConfig:
     Attributes:
         inbox: Root directory to watch.
         exts: Set of lowercase file extensions to accept (e.g., {'.wav', '.mp3'}).
-        scan_existing: If True, enqueue matching files found at startup.
+        scan_existing: If True, `scan` enqueues matching files found at startup.
     """
 
     inbox: Path
@@ -104,6 +129,7 @@ class _Handler(FileSystemEventHandler):
         loop: asyncio.AbstractEventLoop,
         inbox: Path,
         idx: "ProcessedIndex",
+        claims: _Claims,
     ):
         """Initialize the handler.
 
@@ -117,6 +143,7 @@ class _Handler(FileSystemEventHandler):
         self.loop = loop
         self.inbox = inbox
         self.idx = idx
+        self.claims = claims
         self.logger = logging.getLogger("emberlog.watch._Handler")
 
     def _matches(self, p: Path) -> bool:
@@ -145,7 +172,7 @@ class _Handler(FileSystemEventHandler):
             if self._matches(p):
                 logger.debug("[%s] File is valid, enqueueing.", p.stem)
                 asyncio.run_coroutine_threadsafe(
-                    _maybe_enqueue(self.idx, self.q, p), self.loop
+                    _maybe_enqueue(self.idx, self.q, p, self.claims), self.loop
                 )
             else:
                 logger.debug("[%s] File was not valid, skipping.", p.stem)
@@ -157,13 +184,15 @@ class _Handler(FileSystemEventHandler):
             if self._matches(p):
                 logger.debug("File is valid, enqueueing.")
                 asyncio.run_coroutine_threadsafe(
-                    _maybe_enqueue(self.idx, self.q, p), self.loop
+                    _maybe_enqueue(self.idx, self.q, p, self.claims), self.loop
                 )
             else:
                 logger.debug("File was not valid, skipping.")
 
 
-async def _maybe_enqueue(idx: "ProcessedIndex", q: JobQueue, path: Path) -> None:
+async def _maybe_enqueue(
+    idx: "ProcessedIndex", q: JobQueue, path: Path, claims: _Claims
+) -> None:
     # Runs on the asyncio loop thread — same thread where idx was created.
     try:
         if idx.is_processed(path):
@@ -172,11 +201,14 @@ async def _maybe_enqueue(idx: "ProcessedIndex", q: JobQueue, path: Path) -> None
     except Exception:
         logger.exception("ProcessedIndex check failed", stacklevel=2)
         return
-    await _enqueue_when_stable(q, path)
+    await _enqueue_when_stable(q, path, claims)
 
 
-async def _enqueue_when_stable(q: JobQueue, path: Path) -> None:
-    """Wait until file size is stable across a few checks, then enqueue."""
+async def _enqueue_when_stable(q: JobQueue, path: Path, claims: _Claims) -> bool:
+    """Wait until file size is stable across a few checks, then enqueue.
+
+    Returns False if the file disappeared or was already enqueued.
+    """
     try:
         last = -1
         stable_count = 0
@@ -185,28 +217,61 @@ async def _enqueue_when_stable(q: JobQueue, path: Path) -> None:
             stable_count = stable_count + 1 if size == last else 0
             last = size
             await asyncio.sleep(STABILITY_CHECK_SECS)
+        if not claims.take(path):
+            logger.debug("[%s] Already enqueued (skip): %s", path.stem, path)
+            return False
         logger.debug("[%s] File is stable, adding to queue (%s)", path.stem, path)
         await q.put(Job(path=path))
+        return True
     except FileNotFoundError:
         # File disappeared before we could queue it—ignore.
-        return
+        return False
+
+
+def _list_existing(inbox: Path, exts: set[str]) -> list[Path]:
+    """Audio files in the inbox's dated tree, newest first."""
+    found: list[tuple[int, Path]] = []
+    for p in inbox.rglob("*"):
+        if p.suffix.lower() not in exts or not is_in_dated_tree(inbox, p):
+            continue
+        try:
+            if p.is_file():
+                found.append((p.stat().st_mtime_ns, p))
+        except FileNotFoundError:
+            continue  # moved while we were listing
+    return [p for _, p in sorted(found, reverse=True)]
 
 
 async def scan_existing(
-    inbox: Path, exts: set[str], q: JobQueue, idx: "ProcessedIndex"
+    inbox: Path, exts: set[str], q: JobQueue, idx: "ProcessedIndex", claims: _Claims
 ) -> None:
-    """Scan existing files at startup and enqueue those that match."""
-    scanned = enq = skipped = 0
-    for p in sorted(inbox.rglob("*")):
-        if p.is_file() and p.suffix.lower() in exts and is_in_dated_tree(inbox, p):
-            scanned += 1
+    """Enqueue files already in the inbox that were never transcribed.
+
+    Runs alongside live processing. It adds a file only when the queue is empty,
+    so a new call waits for at most the jobs already running plus one, however
+    long the backlog. Newest first: calls missed during a restart are the ones
+    that matter most.
+    """
+    files = await asyncio.to_thread(_list_existing, inbox, exts)
+    enq = skipped = rejected = 0
+    for p in files:
+        await asyncio.sleep(0)  # let live work run between index lookups
+        try:
+            if idx.is_rejected(p):
+                rejected += 1
+                continue
             if idx.is_processed(p):
                 skipped += 1
                 continue
-            await _enqueue_when_stable(q, p)
+        except FileNotFoundError:
+            continue  # the live watcher got to it first
+        while q.qsize() > 0:
+            await asyncio.sleep(SCAN_POLL_SECS)
+        if await _enqueue_when_stable(q, p, claims):
             enq += 1
     logger.info(
-        f"Initial scan summary: scanned={scanned} enqueued={enq} skipped={skipped}"
+        f"Initial scan summary: scanned={len(files)} enqueued={enq} "
+        f"skipped={skipped} no_dispatch={rejected}"
     )
 
 
@@ -232,15 +297,14 @@ class DirectoryWatcher:
             self.idx = idx
         # Annotate as Optional[Observer] — Pylance thinks Observer is a variable, so we ignore the error.
         self.observer: Optional[WatchdogObserver] = None  # type: ignore
+        self._claims = _Claims()
 
     async def start(self) -> None:
-        """Start the watcher (and optionally enqueue existing files)."""
-        if self.cfg.scan_existing:
-            self.logger.info(f"Scanning existing files in {self.cfg.inbox}")
-            await scan_existing(self.cfg.inbox, self.cfg.exts, self.q, self.idx)
-
+        """Start watching for new files. Existing ones are left to `scan`."""
         loop = asyncio.get_running_loop()
-        handler = _Handler(self.q, self.cfg.exts, loop, self.cfg.inbox, self.idx)
+        handler = _Handler(
+            self.q, self.cfg.exts, loop, self.cfg.inbox, self.idx, self._claims
+        )
 
         # Bind to a local non-optional variable before using methods.
         obs = WatchdogObserver()
@@ -249,6 +313,19 @@ class DirectoryWatcher:
         obs.start()
         self.logger.info(
             f"Watching {self.cfg.inbox} (recursive) for {sorted(self.cfg.exts)}"
+        )
+
+    async def scan(self) -> None:
+        """Enqueue files already in the inbox, if configured to.
+
+        Call after `start`, so nothing can arrive unseen between the two, and
+        with workers running, since it waits for the queue to drain.
+        """
+        if not self.cfg.scan_existing:
+            return
+        self.logger.info(f"Scanning existing files in {self.cfg.inbox}")
+        await scan_existing(
+            self.cfg.inbox, self.cfg.exts, self.q, self.idx, self._claims
         )
 
     async def stop(self) -> None:
