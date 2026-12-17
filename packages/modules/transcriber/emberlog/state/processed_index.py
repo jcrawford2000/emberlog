@@ -42,6 +42,17 @@ class ProcessedIndex:
       ) WITHOUT ROWID
     """
         )
+        # Recordings that were transcribed but held no dispatch. They stay in the
+        # inbox, so the startup scan needs this to avoid transcribing them again.
+        self.db.execute(
+            """
+      CREATE TABLE IF NOT EXISTS rejected (
+        fingerprint TEXT PRIMARY KEY,
+        path TEXT NOT NULL,
+        rejected_at INTEGER NOT NULL
+      ) WITHOUT ROWID
+    """
+        )
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=NORMAL")
 
@@ -88,6 +99,21 @@ class ProcessedIndex:
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(path), str(dest))
         self.logger.debug("[%s] Moved %s to processed folder", path.stem, path.name)
+
+    def is_rejected(self, path: Path) -> bool:
+        """True if this exact file was already transcribed and held no dispatch."""
+        cur = self.db.execute(
+            "SELECT 1 FROM rejected WHERE fingerprint=?", (self.fingerprint(path),)
+        )
+        return cur.fetchone() is not None
+
+    def mark_rejected(self, path: Path) -> None:
+        """Remember that this file holds no dispatch. The file is left where it is."""
+        self.db.execute(
+            "INSERT OR REPLACE INTO rejected(fingerprint, path, rejected_at) VALUES (?,?,strftime('%s','now'))",
+            (self.fingerprint(path), str(path)),
+        )
+        self.db.commit()
 
     def bulk_mark_processed(self, paths: Iterable[Path]) -> None:
         rows = []

@@ -127,7 +127,9 @@ class Worker:
             pieces = await self._pieces_from_text(p)
 
         if not pieces:
-            # Left in the inbox (unchanged behaviour); log so it's visible.
+            # Left in the inbox, but remembered so a restart doesn't transcribe it
+            # again. Log so it's visible.
+            self.idx.mark_rejected(p)
             self.logger.warning(
                 "[%s] [%s] No dispatches found; leaving in inbox", self.name, p.stem
             )
