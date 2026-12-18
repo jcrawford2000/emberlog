@@ -100,6 +100,12 @@ export function mergeIncidentEvent(
   if (!incident) {
     return current;
   }
+  // An update replaces an incident on screen. One the page doesn't have (older than the
+  // list, or created while disconnected) arrives with the next snapshot instead, so it
+  // is never mistaken for a new dispatch.
+  if (event.event_type === 'dispatch.incident.updated' && !current.has(incident.id)) {
+    return current;
+  }
 
   const next = new Map(current);
   next.set(incident.id, incident);
