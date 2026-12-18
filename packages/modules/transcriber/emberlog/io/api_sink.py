@@ -39,7 +39,7 @@ class ApiSink(Sink):
         self, *, transcript, incident, audio_path: Path, out_dir: Path, context=None
     ) -> SinkResult:
         logger.debug("API Sink Processing Incident")
-        api = EmberlogAPIClient(base_url=self.api_base_url, api_key="")
+        api = EmberlogAPIClient(base_url=self.api_base_url, api_key=settings.api_key)
         try:
             result = await self.write_api(api, incident)
             audio_uploaded = await self.upload_audio(api, result["id"], incident, audio_path)
