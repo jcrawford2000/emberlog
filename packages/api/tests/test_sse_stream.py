@@ -221,3 +221,28 @@ async def test_invalid_event_type_in_multi_filter_returns_400(async_client):
         ],
     )
     assert response.status_code == 400
+
+
+@pytest.mark.anyio
+async def test_a_client_too_far_behind_is_disconnected():
+    import asyncio
+
+    queue: asyncio.Queue = asyncio.Queue(maxsize=3)
+    filters = sse._validate_filters(domain=None, event_type=None, system=None, site=None)
+    sse.subscribers[queue] = sse._Subscriber(queue=queue, stream="events", filters=filters)
+    keeps_up: asyncio.Queue = asyncio.Queue(maxsize=3)
+    sse.subscribers[keeps_up] = sse._Subscriber(queue=keeps_up, stream="events", filters=filters)
+    try:
+        for _ in range(3):
+            await sse.publish_event(_event_fixture(event_type="traffic.call.started", system="PRWC", site="J"))
+            keeps_up.get_nowait()
+        assert queue.qsize() == 3
+        # One more than it holds: its stream is closed, the other client is unaffected.
+        await sse.publish_event(_event_fixture(event_type="traffic.call.started", system="PRWC", site="J"))
+        assert queue not in sse.subscribers
+        assert keeps_up in sse.subscribers and keeps_up.qsize() == 1
+        chunks = [chunk async for chunk in sse._event_generator(queue)]
+        assert chunks == []
+    finally:
+        sse.subscribers.pop(queue, None)
+        sse.subscribers.pop(keeps_up, None)

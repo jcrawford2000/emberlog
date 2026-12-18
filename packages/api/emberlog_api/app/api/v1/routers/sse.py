@@ -12,6 +12,11 @@ from fastapi.responses import StreamingResponse
 from emberlog_api.models.incident import IncidentOut
 
 _HEARTBEAT_SECONDS = 15
+# Events held for one client that isn't reading. Past this its stream is closed: the
+# client reconnects and reloads, instead of the API holding ever more memory for it.
+SUBSCRIBER_QUEUE_LIMIT = 1000
+# Put in a full queue to end that client's stream.
+_CLOSE = object()
 _ALLOWED_DOMAINS = {"traffic", "system", "dispatch"}
 _EVENT_TYPE_RE = re.compile(r"^[a-z]+(?:\.[a-z_]+){2,}$")
 
@@ -26,6 +31,17 @@ class _Subscriber:
 
 
 subscribers: dict[asyncio.Queue[Any], _Subscriber] = {}
+
+
+def _offer(subscriber: "_Subscriber", item: Any) -> None:
+    """Queue an event for one client; close its stream if it has fallen too far behind."""
+    try:
+        subscriber.queue.put_nowait(item)
+    except asyncio.QueueFull:
+        subscribers.pop(subscriber.queue, None)
+        while not subscriber.queue.empty():
+            subscriber.queue.get_nowait()
+        subscriber.queue.put_nowait(_CLOSE)
 
 
 def _validate_filters(
@@ -93,6 +109,8 @@ async def _event_generator(queue: asyncio.Queue[dict[str, Any]]) -> AsyncIterato
         while True:
             try:
                 event = await asyncio.wait_for(queue.get(), timeout=_HEARTBEAT_SECONDS)
+                if event is _CLOSE:
+                    return
                 event_type = str(event.get("event_type", "event"))
                 data = json.dumps(event, separators=(",", ":"))
                 yield f"event: {event_type}\ndata: {data}\n\n".encode("utf-8")
@@ -107,6 +125,8 @@ async def _incident_event_generator(queue: asyncio.Queue[str]) -> AsyncIterator[
         while True:
             try:
                 incident = await asyncio.wait_for(queue.get(), timeout=_HEARTBEAT_SECONDS)
+                if incident is _CLOSE:
+                    return
                 yield f"event: incident\ndata: {incident}\n\n".encode("utf-8")
             except asyncio.TimeoutError:
                 yield b"event: ping\ndata: {}\n\n"
@@ -134,11 +154,7 @@ async def publish_event(event: dict[str, Any]) -> None:
             continue
         if not _event_matches_filters(event, subscriber.filters):
             continue
-        try:
-            cast_queue: asyncio.Queue[dict[str, Any]] = subscriber.queue
-            cast_queue.put_nowait(event)
-        except asyncio.QueueFull:
-            pass
+        _offer(subscriber, event)
 
 
 async def publish_incident(incident: IncidentOut) -> None:
@@ -146,11 +162,7 @@ async def publish_incident(incident: IncidentOut) -> None:
     for subscriber in list(subscribers.values()):
         if subscriber.stream != "incidents":
             continue
-        try:
-            cast_queue: asyncio.Queue[str] = subscriber.queue
-            cast_queue.put_nowait(payload)
-        except asyncio.QueueFull:
-            pass
+        _offer(subscriber, payload)
 
 
 def _to_iso_z(value: datetime) -> str:
@@ -190,7 +202,7 @@ async def stream_events(
     filters = _validate_filters(
         domain=domain, event_type=event_type, system=system, site=site
     )
-    queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+    queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=SUBSCRIBER_QUEUE_LIMIT)
     subscribers[queue] = _Subscriber(queue=queue, stream="events", filters=filters)
     asyncio.create_task(_cleanup_on_disconnect(request, queue))
     return StreamingResponse(
@@ -200,7 +212,7 @@ async def stream_events(
 
 @router.get("/incidents", deprecated=True)
 async def stream_incidents(request: Request):
-    queue: asyncio.Queue[str] = asyncio.Queue()
+    queue: asyncio.Queue[str] = asyncio.Queue(maxsize=SUBSCRIBER_QUEUE_LIMIT)
     subscribers[queue] = _Subscriber(queue=queue, stream="incidents")
     asyncio.create_task(_cleanup_on_disconnect(request, queue))
     headers = {
