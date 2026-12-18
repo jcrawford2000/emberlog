@@ -1,0 +1,16 @@
+# systemd user unit. Install:
+#   cp deploy/emberlog-locator.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now emberlog-locator
+[Unit]
+Description=Emberlog locator (infers locations the geocoder couldn't find)
+After=network-online.target
+
+[Service]
+WorkingDirectory=/mnt/data/emberlog/opt/emberlog/packages/modules/locator
+EnvironmentFile=%h/.config/emberlog/locator.env
+ExecStart=/usr/bin/python3 -m emberlog_locator
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

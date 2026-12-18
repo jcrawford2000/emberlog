@@ -19,7 +19,9 @@
     "dispatch_actions": "dispatch_actions.json",
     "response_modifiers": "response_modifiers.json",
     "freeways": "freeways.json",
-    "asr_corrections": "asr_corrections.json"
+    "asr_corrections": "asr_corrections.json",
+    "fire_stations": "fire_stations.json",
+    "locator_instructions": "locator_instructions.md"
   },
 
   "matching_rules": {
