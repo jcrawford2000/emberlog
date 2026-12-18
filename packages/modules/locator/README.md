@@ -21,7 +21,7 @@ Stdlib only. Runs on Tortuga, next to the transcriber and Ollama.
 - **trial** (default): every decision is appended to `decisions.jsonl` in the data folder,
   and nothing is sent.
 - **live**: a pick is also sent with `PUT /api/v1/incidents/{id}/location`, which marks the
-  incident `inferred`. Turn this on only after 50 fresh trial picks have been confirmed by ear
+  incident `inferred`, using the API's write key from `LOCATOR_API_KEY`. Turn this on only after 50 fresh trial picks have been confirmed by ear
   and at least 45 are right (plan step 6).
 
 Each line of `decisions.jsonl` has the incident, the `reason` (`rules`, `rules_and_model`,

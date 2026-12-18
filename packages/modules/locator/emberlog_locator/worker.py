@@ -58,8 +58,9 @@ def needs_location(incident: dict) -> bool:
 class Api:
     """The few calls the locator makes."""
 
-    def __init__(self, base_url: str):
+    def __init__(self, base_url: str, api_key: str = ""):
         self.base_url = base_url
+        self.api_key = api_key
 
     def _url(self, path: str, **query) -> str:
         return f"{self.base_url}{path}" + (f"?{urlencode(query, doseq=True)}" if query else "")
@@ -95,7 +96,7 @@ class Api:
             self._url(f"/api/v1/incidents/{incident_id}/location"),
             data=body,
             method="PUT",
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", "X-API-Key": self.api_key},
         )
         try:
             with urlopen(request, timeout=15) as response:

@@ -31,7 +31,7 @@ def main() -> None:
             timeout=settings.model_timeout_seconds,
         ).candidate
 
-    Locator(settings, finder, confirm, Api(settings.api_url)).run_forever()
+    Locator(settings, finder, confirm, Api(settings.api_url, settings.api_key)).run_forever()
 
 
 if __name__ == "__main__":

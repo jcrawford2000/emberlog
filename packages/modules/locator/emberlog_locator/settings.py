@@ -16,6 +16,8 @@ Mode = Literal["trial", "live"]
 @dataclass(frozen=True)
 class Settings:
     api_url: str
+    # The API's write key (its API_WRITE_KEY), sent as X-API-Key with each pick.
+    api_key: str
     # trial: log each decision and send nothing. live: also send picks to the API.
     mode: Mode
     # streets.json and unit_areas.json (built by build_reference), plus the geocoder
@@ -63,8 +65,11 @@ def load(env: dict[str, str] | None = None) -> Settings:
     mode = env.get("LOCATOR_MODE", "trial")
     if mode not in ("trial", "live"):
         raise SystemExit(f"LOCATOR_MODE must be trial or live, not {mode!r}")
+    if mode == "live" and not env.get("LOCATOR_API_KEY"):
+        raise SystemExit("LOCATOR_API_KEY is required in live mode: the API refuses writes without it")
     return Settings(
         api_url=api_url,
+        api_key=env.get("LOCATOR_API_KEY", ""),
         mode=mode,  # type: ignore[arg-type]
         data_dir=Path(env.get("LOCATOR_DATA_DIR", "/mnt/data/emberlog/locator")),
         region_dir=Path(env.get("LOCATOR_REGION_DIR", str(DEFAULT_REGION_DIR))),

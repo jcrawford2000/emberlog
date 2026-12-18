@@ -111,7 +111,9 @@ class Worker(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp())
 
     def locator(self, api, mode="trial", found=(CLEAR,)):
-        settings = load({"LOCATOR_API_URL": "http://api", "LOCATOR_MODE": mode, "LOCATOR_DATA_DIR": str(self.dir)})
+        settings = load(
+            {"LOCATOR_API_URL": "http://api", "LOCATOR_MODE": mode, "LOCATOR_API_KEY": "k", "LOCATOR_DATA_DIR": str(self.dir)}
+        )
         return Locator(settings, FakeFinder(list(found)), lambda i, c: None, api, sleep=lambda s: None)
 
     def decisions(self):
@@ -176,6 +178,32 @@ class Worker(unittest.TestCase):
         with self.assertRaises(SystemExit):
             load({"LOCATOR_API_URL": "http://api", "LOCATOR_MODE": "yolo"})
         self.assertEqual(load({"LOCATOR_API_URL": "http://api/"}).mode, "trial")
+        with self.assertRaises(SystemExit):
+            load({"LOCATOR_API_URL": "http://api", "LOCATOR_MODE": "live"})
+
+    def test_sends_the_write_key(self):
+        from unittest import mock
+
+        from emberlog_locator.worker import Api
+
+        captured = {}
+
+        class Response:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        def fake_urlopen(request, timeout):
+            captured.update(method=request.get_method(), key=request.get_header("X-api-key"), url=request.full_url)
+            return Response()
+
+        with mock.patch("emberlog_locator.worker.urlopen", fake_urlopen):
+            self.assertEqual(Api("http://api", "secret-k").send_location(7, "1 A St", 33.4, -112.0), 200)
+        self.assertEqual(captured, {"method": "PUT", "key": "secret-k", "url": "http://api/api/v1/incidents/7/location"})
 
 
 if __name__ == "__main__":
