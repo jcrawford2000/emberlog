@@ -96,15 +96,32 @@ Domain projections MUST NOT invent incompatible schemas.
 
 The current dispatch incident projection returns persisted incident rows derived from
 `dispatch.incident.created` payloads. New live clients MUST consume dispatch updates
-through the canonical `GET /api/v1/sse` stream with `domain=dispatch` or
-`event_type=dispatch.incident.created`. Legacy raw incident streams are deprecated
+through the canonical `GET /api/v1/sse` stream with `domain=dispatch`, or
+`event_type=dispatch.incident.created` and `event_type=dispatch.incident.updated`. Legacy raw incident streams are deprecated
 and MUST NOT be used by new clients.
 
 Each incident carries its location, looked up from its address when it is stored:
 
--   `geocode_status`: `ok`, `not_found` (no match the API trusts), `error` (the geocoder
-    was unreachable) or `null` (never looked up, e.g. no address).
--   `lat`, `lon`: WGS 84 degrees, set only when `geocode_status` is `ok`, otherwise `null`.
+-   `geocode_status`: `ok`, `inferred` (see below), `not_found` (no match the API trusts),
+    `error` (the geocoder was unreachable) or `null` (never looked up, e.g. no address).
+-   `lat`, `lon`: WGS 84 degrees, set only when `geocode_status` is `ok` or `inferred`,
+    otherwise `null`.
+-   `inferred_address`: set only when `geocode_status` is `inferred`, otherwise `null`.
+
+### Inferred locations
+
+When the geocoder can't place an address, the locator module may infer the real address
+that was meant (for example "Isart Rd" heard for "Dysart Rd"). `address` always stays
+what was heard; the inferred one is in `inferred_address`.
+
+`PUT /api/v1/incidents/{id}/location` (used by the locator module)
+
+-   Body: `{"address": "1110 N Dysart Rd", "lat": 33.4612, "lon": -112.3415}`.
+-   Sets `geocode_status` to `inferred`, replacing any earlier inferred location, so
+    retries are safe. Never replaces a location the geocoder found.
+-   Publishes `dispatch.incident.updated` with the whole incident.
+-   `200` with the incident. `404` unknown incident, `409` when `geocode_status` is `ok`,
+    `422` invalid body or coordinates outside `LOCATION_BOUNDS`.
 
 ### Dispatch audio clips
 
@@ -128,7 +145,7 @@ limited time (`INCIDENT_AUDIO_RETENTION_DAYS`, default 30).
     can seek; an unsatisfiable range returns `416`.
 -   `404` when the incident has no clip or its clip has expired.
 
-Errors from both endpoints use the error structure in section 6.
+Errors from these endpoints use the error structure in section 6.
 
 ------------------------------------------------------------------------
 

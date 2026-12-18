@@ -226,29 +226,31 @@ The dispatch domain MUST remain generic. Region/system-specific semantics belong
   "created_at": "ISO-8601 UTC string",
   "lat": 33.458256,
   "lon": -112.01126,
-  "geocode_status": "ok"
+  "geocode_status": "ok",
+  "inferred_address": null
 }
 ```
 
 Notes:
 - `source_audio` is the current stable reference to the source call audio. A future audio object MAY add richer object/stream metadata without changing the meaning of this field.
 - `dispatched_at` represents the dispatch wall-clock time. Producers MUST include an explicit timezone offset; region adapters MAY preserve local dispatch time (for example, Phoenix dispatch timestamps as `-07:00`) rather than converting the payload field to UTC. The envelope `timestamp` remains UTC and is the canonical event occurrence time.
-- `lat`, `lon` and `geocode_status` are optional and nullable; see the API contract for their meaning.
+- `lat`, `lon`, `geocode_status` and `inferred_address` are optional and nullable; see the API contract for their meaning.
 - `correlation_id`, when present, belongs on the event envelope and links the incident to related traffic events.
 - `parsed` is the adapter sandbox: it may contain region-specific extraction, but consumers must treat it as optional and non-canonical.
 
-#### dispatch.incident.updated (suggested payload)
+#### dispatch.incident.updated (canonical payload)
 
-```json
-{
-  "id": 123,
-  "changes": {}
-}
-```
+The whole incident as stored after the change, in the same shape as the
+`dispatch.incident.created` payload.
 
 Notes:
-- `changes` is intentionally flexible for v0.x.
-- A stricter patch format may be defined later.
+- Consumers replace their copy of the incident (matched by `id`) with the payload, so they
+  read incidents one way only.
+- `timestamp` on the envelope is when the change happened, not when the incident was created.
+- An update is not a new dispatch: consumers MUST NOT treat it as one (for example, by
+  announcing or auto-playing it).
+- Currently sent when the locator stores an inferred location
+  (`PUT /api/v1/incidents/{id}/location`).
 
 ---
 

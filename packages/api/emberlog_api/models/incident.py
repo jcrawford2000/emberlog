@@ -54,15 +54,26 @@ class IncidentOut(BaseModel):
     transcript: Optional[str]
     parsed: Optional[dict] = None
     created_at: datetime
-    # WGS 84 degrees, set only when geocode_status is "ok".
+    # WGS 84 degrees, set only when geocode_status is "ok" or "inferred".
     lat: Optional[float] = None
     lon: Optional[float] = None
     # None when the address was never looked up.
-    geocode_status: Optional[Literal["ok", "not_found", "error"]] = None
+    geocode_status: Optional[Literal["ok", "inferred", "not_found", "error"]] = None
+    # The real address lat/lon belong to, set only when geocode_status is
+    # "inferred". `address` stays what was heard.
+    inferred_address: Optional[str] = None
 
     @field_serializer("dispatched_at")
     def serialize_dispatched_at(self, value: datetime) -> str:
         return serialize_phoenix_wall_time(value)
+
+
+class IncidentLocationIn(BaseModel):
+    """A location inferred for an incident the geocoder couldn't place."""
+
+    address: str = Field(min_length=1, max_length=200)
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
 
 
 class IncidentListOut(BaseModel):
