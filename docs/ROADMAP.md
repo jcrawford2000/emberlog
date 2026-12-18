@@ -129,6 +129,14 @@ Shipped in #62 (table), #63 (API endpoints), #64 (transcriber upload) and the we
     - Off after every page load, because browsers block sound until the user taps. Stops
       when leaving the Dispatch page.
 
+### Location recovery — in trial
+
+17b. **Infer locations the geocoder couldn't find** (plan and measurements: draft PR 73).
+    A locator worker on Tortuga lists real sound-alike addresses near the units and picks one
+    only when it clearly stands out; fair matches must also be chosen by Qwen3.5 4B. Shown as
+    a hollow "Likely location" pin. Runs in trial mode (logs only) until 50 fresh picks are
+    confirmed by ear with at least 45 right; then live, then once over the last 30 days.
+
 ## Phase 5: Link Special Calls to the original dispatch *(D4)*
 
 A Special Call always adds units to an existing incident, and always states its address.
