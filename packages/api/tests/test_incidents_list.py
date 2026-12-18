@@ -1,3 +1,4 @@
+from emberlog_api.app.core import write_auth
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -11,6 +12,7 @@ from emberlog_api.models.incident import IncidentOut
 
 incidents_app = FastAPI()
 incidents_app.include_router(incidents.router, prefix="/api/v1")
+write_auth.install(incidents_app)
 
 
 SAMPLE_INCIDENTS = [

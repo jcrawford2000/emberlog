@@ -2,6 +2,7 @@ import logging
 import re
 
 from emberlog_api.app.core.settings import settings
+from emberlog_api.app.core.write_auth import require_write_key
 from emberlog_api.app.db.pool import get_pool
 from emberlog_api.app.db.repositories import incident_audio
 from emberlog_api.models.incident_audio import IncidentAudioOut
@@ -64,8 +65,10 @@ def parse_byte_range(header: str | None, size: int) -> tuple[int, int] | None | 
     name="put_incident_audio",
     response_model=IncidentAudioOut,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_write_key)],
     responses={
         400: {"description": "Empty body"},
+        401: {"description": "Missing or wrong X-API-Key"},
         404: {"description": "Incident not found"},
         413: {"description": "Clip larger than the configured limit"},
         415: {"description": "Content-Type is not audio/ogg"},

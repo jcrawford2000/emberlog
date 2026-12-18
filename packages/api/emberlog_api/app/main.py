@@ -1,6 +1,7 @@
 import logging
 
 from emberlog_api.app.api.v1.routers import incident_audio, incidents, sse, traffic
+from emberlog_api.app.core import write_auth
 from emberlog_api.app.core.lifespan import lifespan
 from emberlog_api.app.db.pool import get_pool
 from emberlog_api.utils.loggersetup import configure_logging
@@ -16,6 +17,7 @@ log = logging.getLogger("emberlog_api.app.main")
 app = FastAPI(
     lifespan=lifespan, title="Emberlog API", version="1.0.0", redirect_slashes=False
 )
+write_auth.install(app)
 app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
 app.add_middleware(
     CORSMiddleware,
