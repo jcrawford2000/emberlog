@@ -227,7 +227,9 @@ The dispatch domain MUST remain generic. Region/system-specific semantics belong
   "lat": 33.458256,
   "lon": -112.01126,
   "geocode_status": "ok",
-  "inferred_address": null
+  "inferred_address": null,
+  "parent_incident_id": null,
+  "linked_incident_ids": []
 }
 ```
 
@@ -235,6 +237,7 @@ Notes:
 - `source_audio` is the current stable reference to the source call audio. A future audio object MAY add richer object/stream metadata without changing the meaning of this field.
 - `dispatched_at` represents the dispatch wall-clock time. Producers MUST include an explicit timezone offset; region adapters MAY preserve local dispatch time (for example, Phoenix dispatch timestamps as `-07:00`) rather than converting the payload field to UTC. The envelope `timestamp` remains UTC and is the canonical event occurrence time.
 - `lat`, `lon`, `geocode_status` and `inferred_address` are optional and nullable; see the API contract for their meaning.
+- `parent_incident_id` (optional, nullable) is the incident this dispatch adds to, for example the original dispatch of a Special Call; it never points at a linked dispatch. `linked_incident_ids` (optional, default `[]`) lists the dispatches linked to this incident, oldest first. Both are set by the API; see the API contract for the matching rule.
 - `correlation_id`, when present, belongs on the event envelope and links the incident to related traffic events.
 - `parsed` is the adapter sandbox: it may contain region-specific extraction, but consumers must treat it as optional and non-canonical.
 
@@ -250,7 +253,8 @@ Notes:
 - An update is not a new dispatch: consumers MUST NOT treat it as one (for example, by
   announcing or auto-playing it).
 - Currently sent when the locator stores an inferred location
-  (`PUT /api/v1/incidents/{id}/location`).
+  (`PUT /api/v1/incidents/{id}/location`), and for the parent when a dispatch linked to it
+  is stored (its `linked_incident_ids` changed).
 
 ---
 

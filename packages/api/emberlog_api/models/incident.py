@@ -62,6 +62,11 @@ class IncidentOut(BaseModel):
     # The real address lat/lon belong to, set only when geocode_status is
     # "inferred". `address` stays what was heard.
     inferred_address: Optional[str] = None
+    # The first incident at the same address that this dispatch adds to; None
+    # when it starts its own. Never itself linked: links don't nest.
+    parent_incident_id: Optional[int] = None
+    # Dispatches that link to this incident, oldest first.
+    linked_incident_ids: List[int] = Field(default_factory=list)
 
     @field_serializer("dispatched_at")
     def serialize_dispatched_at(self, value: datetime) -> str:

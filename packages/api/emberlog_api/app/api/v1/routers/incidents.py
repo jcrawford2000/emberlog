@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from emberlog_api.app.api.v1.routers.sse import (
     publish_dispatch_incident_created,
@@ -169,10 +169,14 @@ async def create_incident(
     # Before storing, so the created event already carries the location.
     geocoded = await geocode_incident(geocoder_client, payload.address)
     resp = await incidents.insert_incident(
-        pool=pool, payload=payload, geocoded=geocoded
+        pool=pool,
+        payload=payload,
+        geocoded=geocoded,
+        link_window=timedelta(minutes=settings.incident_link_window_minutes),
     )
     resp_id = resp["id"]
     resp_created_at = resp["created_at"]
+    parent_id = resp.get("parent_incident_id")
     location = request.url_for("get_incident", incident_id=resp_id)
     log.debug(f"Inserted incident with id {resp_id}: {location}")
     links = Links(self=LinkTarget(_url=str(location)))
@@ -193,8 +197,17 @@ async def create_incident(
         lat=geocoded.lat if geocoded else None,
         lon=geocoded.lon if geocoded else None,
         geocode_status=geocoded.status if geocoded else None,
+        parent_incident_id=parent_id,
     )
     await publish_dispatch_incident_created(incident)
+    if parent_id is not None:
+        # The parent's linked_incident_ids now includes this dispatch.
+        try:
+            parent = await incidents.select_incident(pool=pool, incident_id=parent_id)
+        except incidents.IncidentNotFound:
+            log.warning("Parent incident %s of %s is gone", parent_id, resp_id)
+        else:
+            await publish_dispatch_incident_updated(parent)
 
     log.debug("Published to SSE")
     return NewIncident(id=resp_id, created_at=resp_created_at, links=links)

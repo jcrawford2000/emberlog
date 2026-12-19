@@ -153,7 +153,8 @@ to the same incident too.
     guessing. Links are never edited by hand.
 19. **Schema and events:** add nullable `parent_incident_id` to incidents, include it in
     `dispatch.incident.created`, and send `dispatch.incident.updated` for the parent so the
-    UI can show the added units. Update `EVENT_MODEL`.
+    UI can show the added units. Every incident also carries `linked_incident_ids` (derived,
+    not stored), which is what changes in the parent's update. Update `EVENT_MODEL`.
 20. **UI (read-only):** the special call card shows "Adds units to <type> at <address>" and
     links to the parent. The parent's detail lists its special calls and the combined unit
     list. Option: nest special calls under their parent in the feed.
