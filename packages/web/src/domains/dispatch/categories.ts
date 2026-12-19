@@ -65,6 +65,7 @@ const EXACT_CATEGORY_ENTRIES: [string, DispatchCategory][] = [
   ['Vehicle Fire', 'Fire'],
   ['Brush Fire', 'Fire'],
   ['Dumpster Fire', 'Fire'],
+  ['Fence Fire', 'Fire'],
   ['Smoke Investigation', 'Fire'],
   ['Fire Investigation', 'Fire'],
   ['Gas Leak', 'Fire'],
@@ -156,7 +157,7 @@ const CATEGORY_PATTERNS: { category: DispatchCategory; pattern: RegExp }[] = [
   },
   {
     category: 'Fire',
-    pattern: /\b(vehicle|car|auto|brush|grass|dumpster|trash|shed|garage)\s+fire\b/,
+    pattern: /\b(vehicle|car|auto|brush|grass|dumpster|trash|shed|garage|fence)\s+fire\b/,
   },
   {
     category: 'Fire',

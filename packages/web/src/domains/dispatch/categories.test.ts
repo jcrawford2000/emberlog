@@ -49,3 +49,9 @@ test('falls back to Other for unknown incident types', () => {
   assert.equal(categoryOfIncidentType('Unknown Dispatch Phrase'), 'Other');
   assert.equal(categoryOfIncidentType(''), 'Other');
 });
+
+test('fence fires are Fire', () => {
+  assert.equal(categoryOfIncidentType('Fence fire'), 'Fire');
+  assert.equal(categoryOfIncidentType('Fence Fire'), 'Fire');
+  assert.equal(categoryOfIncidentType('wooden fence fire'), 'Fire');
+});
