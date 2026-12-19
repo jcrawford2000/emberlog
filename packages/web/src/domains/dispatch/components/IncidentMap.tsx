@@ -8,6 +8,8 @@ interface IncidentMapProps {
   lon: number;
   address: string;
   category: DispatchCategory;
+  /** The pin is a likely location worked out from what was heard: drawn hollow and dashed. */
+  inferred?: boolean;
 }
 
 const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -24,7 +26,12 @@ const PIN_SVG =
   '<path d="M12 1C5.9 1 1 5.9 1 12c0 8 11 19 11 19s11-11 11-19C23 5.9 18.1 1 12 1z" fill="currentColor" stroke="#fff" stroke-width="1.5"/>' +
   '<circle cx="12" cy="12" r="4" fill="#fff"/></svg>';
 
-export function IncidentMap({ lat, lon, address, category }: IncidentMapProps) {
+const INFERRED_PIN_SVG =
+  '<svg viewBox="0 0 24 32" width="30" height="40" aria-hidden="true">' +
+  '<path d="M12 1C5.9 1 1 5.9 1 12c0 8 11 19 11 19s11-11 11-19C23 5.9 18.1 1 12 1z" fill="#0f172a" fill-opacity="0.85" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2"/>' +
+  '<circle cx="12" cy="12" r="4" fill="currentColor"/></svg>';
+
+export function IncidentMap({ lat, lon, address, category, inferred = false }: IncidentMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -51,7 +58,7 @@ export function IncidentMap({ lat, lon, address, category }: IncidentMapProps) {
     L.marker([lat, lon], {
       icon: L.divIcon({
         className: CATEGORY_TEXT_CLASS[category],
-        html: PIN_SVG,
+        html: inferred ? INFERRED_PIN_SVG : PIN_SVG,
         iconSize: [30, 40],
         iconAnchor: [15, 40],
       }),
@@ -67,11 +74,11 @@ export function IncidentMap({ lat, lon, address, category }: IncidentMapProps) {
       resizeObserver.disconnect();
       map.remove();
     };
-  }, [lat, lon, category]);
+  }, [lat, lon, category, inferred]);
 
   return (
     // isolate: keeps Leaflet's high z-indexes below the sticky page header
-    <div className="relative isolate h-56 overflow-hidden rounded-xl border border-white/15 xl:h-auto xl:min-h-56">
+    <div className="relative isolate h-56 overflow-hidden rounded-xl border border-white/15 xl:h-auto xl:min-h-56 xl:flex-1">
       <div
         ref={containerRef}
         role="region"

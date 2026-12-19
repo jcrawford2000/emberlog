@@ -130,12 +130,21 @@ export function IncidentDetail({ incident, nowMs, onPlayAudio, liveAudioOn }: In
           </div>
         </dl>
         {incident.lat !== null && incident.lon !== null ? (
-          <IncidentMap
-            lat={incident.lat}
-            lon={incident.lon}
-            address={incident.address}
-            category={category}
-          />
+          <div className="flex flex-col gap-2">
+            {incident.inferred_address !== null ? (
+              <p className="text-sm text-white/70">
+                <span className="font-semibold text-white">Likely location:</span> {incident.inferred_address}
+                <span className="text-white/45"> · worked out from what was heard</span>
+              </p>
+            ) : null}
+            <IncidentMap
+              lat={incident.lat}
+              lon={incident.lon}
+              address={incident.inferred_address ?? incident.address}
+              category={category}
+              inferred={incident.inferred_address !== null}
+            />
+          </div>
         ) : (
           <div className="flex min-h-24 items-center justify-center gap-2 rounded-xl border border-dashed border-white/15 bg-slate-950 p-4 text-sm text-white/55">
             <MapPinOff className="h-4 w-4" aria-hidden />
