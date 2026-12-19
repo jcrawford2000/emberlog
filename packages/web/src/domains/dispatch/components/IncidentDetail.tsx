@@ -12,6 +12,7 @@ import {
   Siren,
   Truck,
   Wrench,
+  X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useState } from 'react';
@@ -34,6 +35,8 @@ interface IncidentDetailProps {
   nowMs: number;
   onPlayAudio?: () => void;
   liveAudioOn: boolean;
+  /** Shows an X in the top-right corner, for the detail laid over the map. */
+  onClose?: () => void;
 }
 
 const CATEGORY_ICON: Record<DispatchCategory, LucideIcon> = {
@@ -66,7 +69,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-export function IncidentDetail({ incident, nowMs, onPlayAudio, liveAudioOn }: IncidentDetailProps) {
+export function IncidentDetail({ incident, nowMs, onPlayAudio, liveAudioOn, onClose }: IncidentDetailProps) {
   const [raw, setRaw] = useState(false);
 
   if (!incident) {
@@ -83,8 +86,19 @@ export function IncidentDetail({ incident, nowMs, onPlayAudio, liveAudioOn }: In
   const transcript = raw ? incident.original_text : incident.transcript;
 
   return (
-    <section className="space-y-4 rounded-xl border border-white/10 bg-slate-900/90 p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <section className="relative space-y-4 rounded-xl border border-white/10 bg-slate-900/90 p-5">
+      {onClose ? (
+        <button
+          type="button"
+          className="absolute right-3 top-3 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-white/80 hover:bg-white/15 hover:text-white"
+          aria-label="Close incident details"
+          title="Close (Esc)"
+          onClick={onClose}
+        >
+          <X className="h-4 w-4" aria-hidden />
+        </button>
+      ) : null}
+      <div className={`flex flex-wrap items-start justify-between gap-3 ${onClose ? 'pr-10' : ''}`}>
         <div>
           <span className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-bold ${CATEGORY_COLOR_CLASS[category]}`}>
             <CategoryIcon className="h-4 w-4" aria-hidden />

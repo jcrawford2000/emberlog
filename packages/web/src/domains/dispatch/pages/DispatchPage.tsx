@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowUp, BarChart3, ChevronDown, List, Map as MapIcon, MapPinOff, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft, ArrowUp, BarChart3, ChevronDown, List, Map as MapIcon, Volume2, VolumeX } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { fetchDispatchIncident } from '../api';
@@ -6,13 +6,13 @@ import { DispatchFilters } from '../components/DispatchFilters';
 import { FeedMap } from '../components/FeedMap';
 import { IncidentDetail } from '../components/IncidentDetail';
 import { IncidentFeed } from '../components/IncidentFeed';
+import { MapIncidentTable } from '../components/MapIncidentTable';
 import { NowPlayingBar } from '../components/NowPlayingBar';
 import { useDispatchIncidents } from '../hooks/useDispatchIncidents';
 import { useIsDesktop } from '../hooks/useIsDesktop';
 import { useLiveAudio } from '../hooks/useLiveAudio';
-import { buildMapPins } from '../feedMap';
+import { buildMapPins, mapIncidents } from '../feedMap';
 import { playableQueue } from '../liveAudio';
-import { formatRelativeTime } from '../time';
 import { citiesOfIncident } from '../units';
 import { categoryOfIncidentType, type DispatchCategory } from '../categories';
 import {
@@ -296,47 +296,6 @@ type LocationState = { fromList?: boolean } | null;
 
 type FeedView = 'list' | 'map';
 
-/** Recent incidents that aren't on the map, so nothing silently disappears from it. */
-function UnlocatedIncidents({
-  incidents,
-  nowMs,
-  onSelect,
-}: {
-  incidents: DispatchIncident[];
-  nowMs: number;
-  onSelect: (id: number) => void;
-}) {
-  if (incidents.length === 0) {
-    return null;
-  }
-  return (
-    <details className="group flex-none rounded-xl border border-white/15 bg-slate-950 text-sm">
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-white/75 hover:text-white">
-        <MapPinOff className="h-4 w-4 text-white/45" aria-hidden />
-        {incidents.length} not on the map
-        <ChevronDown className="ml-auto h-4 w-4 transition group-open:rotate-180" aria-hidden />
-      </summary>
-      <ul className="max-h-48 overflow-y-auto border-t border-white/10 py-1">
-        {incidents.map((incident) => (
-          <li key={incident.id}>
-            <button
-              type="button"
-              className="flex w-full items-baseline gap-2 px-4 py-1.5 text-left hover:bg-white/5"
-              onClick={() => onSelect(incident.id)}
-            >
-              <span className="min-w-0 flex-1 truncate">
-                <span className="font-semibold text-white">{incident.incident_type || 'Unknown'}</span>
-                <span className="text-white/60"> · {incident.address || 'Address not parsed'}</span>
-              </span>
-              <span className="flex-none text-xs text-white/45">{formatRelativeTime(incident.dispatched_at, nowMs)}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </details>
-  );
-}
-
 const NEW_INCIDENT_HOLD_SCROLL_Y = 300;
 const NEW_INCIDENT_RELEASE_SCROLL_Y = 80;
 
@@ -481,6 +440,8 @@ export function DispatchPage() {
       ),
     [filters, incidents, nowMs]
   );
+  const mapTableIncidents = useMemo(() => mapIncidents(mapView), [mapView]);
+  const mapSectionRef = useRef<HTMLDivElement>(null);
 
   // Every new dispatch is recent, so the time filter doesn't apply to live audio.
   const matchesLiveAudio = useCallback(
@@ -497,11 +458,13 @@ export function DispatchPage() {
   const linked = useLinkedIncident(routeIncidentId, routeIncidentInSnapshot !== null, !loading);
   const routeIncident = routeIncidentInSnapshot ?? linked.incident;
 
-  // Desktop with nothing in the URL keeps the old behavior: show the newest match.
-  const newestShown = view === 'map' ? mapView.pins[0]?.latest ?? null : filteredIncidents[0] ?? null;
-  const selectedIncident = routeIncidentId !== null ? routeIncident : isDesktop ? newestShown : null;
+  // Desktop list with nothing in the URL keeps the old behavior: show the newest match.
+  // The map shows details only for an incident someone opened.
+  const selectedIncident =
+    routeIncidentId !== null ? routeIncident : isDesktop && view === 'list' ? filteredIncidents[0] ?? null : null;
 
-  const mobileDetail = !isDesktop && routeIncidentId !== null;
+  // On the map, phones open the incident over the map too, not on a page of its own.
+  const mobileDetail = !isDesktop && routeIncidentId !== null && view === 'list';
   const mobileList = !isDesktop && routeIncidentId === null;
 
   const { heldIds, release } = useHeldNewIncidents(incidents, mobileList && view === 'list');
@@ -517,12 +480,18 @@ export function DispatchPage() {
       navigate(`/dispatch/${id}${viewSearch}`, { replace: true });
       return;
     }
+    if (view === 'map' && routeIncidentId !== null) {
+      // Another incident over the map: still one Back step to the bare map.
+      navigate(`/dispatch/${id}${viewSearch}`, { replace: true, state: location.state });
+      return;
+    }
     listScrollYRef.current = window.scrollY;
     navigate(`/dispatch/${id}${viewSearch}`, { state: { fromList: true } satisfies LocationState });
   };
 
   const changeView = (next: FeedView) => {
-    const path = routeIncidentId !== null && isDesktop ? `/dispatch/${routeIncidentId}` : '/dispatch';
+    // Opening the map starts with no incident laid over it.
+    const path = routeIncidentId !== null && isDesktop && next === 'list' ? `/dispatch/${routeIncidentId}` : '/dispatch';
     navigate(`${path}${next === 'map' ? '?view=map' : ''}`, { replace: true });
   };
 
@@ -541,6 +510,9 @@ export function DispatchPage() {
       navigate(`/dispatch${viewSearch}`, { replace: true });
     }
   };
+
+  const handleBackRef = useRef(handleBack);
+  handleBackRef.current = handleBack;
 
   const handlePlayAudio = () => {
     liveAudio.pause();
@@ -578,8 +550,18 @@ export function DispatchPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const mapOverlayOpen = view === 'map' && routeIncidentId !== null;
+
   // Phones: open the detail at the top, and come back to the same spot in the list.
+  // On the map, bring the map into view so the incident laid over it can be seen.
   useLayoutEffect(() => {
+    if (mapOverlayOpen) {
+      const top = mapSectionRef.current?.getBoundingClientRect().top;
+      if (top !== undefined && (top < 0 || top > window.innerHeight / 3)) {
+        mapSectionRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      }
+      return;
+    }
     if (isDesktop) {
       return;
     }
@@ -589,7 +571,21 @@ export function DispatchPage() {
       window.scrollTo(0, listScrollYRef.current);
       listScrollYRef.current = null;
     }
-  }, [isDesktop, routeIncidentId]);
+  }, [isDesktop, mapOverlayOpen, routeIncidentId]);
+
+  // Esc closes the incident laid over the map.
+  useEffect(() => {
+    if (!mapOverlayOpen) {
+      return () => {};
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        handleBackRef.current();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mapOverlayOpen]);
 
   if (mobileDetail) {
     return (
@@ -600,7 +596,7 @@ export function DispatchPage() {
           onClick={handleBack}
         >
           <ArrowLeft className="h-4 w-4" aria-hidden />
-          {view === 'map' ? 'Map' : 'All incidents'}
+          All incidents
         </button>
         {nowPlayingBar}
         {selectedIncident ? (
@@ -678,33 +674,63 @@ export function DispatchPage() {
 
       {loading && incidents.length === 0 ? (
         <LoadingPanels />
-      ) : isDesktop ? (
-        <div
-          className={`grid items-start gap-4 ${
-            view === 'map' ? 'lg:grid-cols-[minmax(0,1fr)_minmax(28rem,1fr)]' : 'lg:grid-cols-[minmax(22rem,28rem)_1fr]'
-          }`}
-        >
-          <div className="lg:sticky lg:top-24 lg:h-[calc(100vh-7rem)] lg:min-h-[32rem]">
-            {view === 'map' ? (
-              <div className="flex h-full flex-col gap-3">
-                <FeedMap
-                  className="min-h-0 flex-1"
-                  pins={mapView.pins}
-                  selectedId={selectedIncident?.id ?? null}
-                  playingId={liveAudio.current?.id ?? null}
-                  nowMs={nowMs}
-                  onSelect={handleSelect}
-                />
-                <UnlocatedIncidents incidents={mapView.unlocated} nowMs={nowMs} onSelect={handleSelect} />
+      ) : view === 'map' ? (
+        <div className="space-y-4">
+          <div ref={mapSectionRef} className="relative scroll-mt-24">
+            <FeedMap
+              className="h-[65vh] min-h-80 lg:h-[70vh] lg:min-h-[28rem]"
+              pins={mapView.pins}
+              selectedId={mapOverlayOpen ? routeIncidentId : null}
+              playingId={liveAudio.current?.id ?? null}
+              nowMs={nowMs}
+              onSelect={handleSelect}
+            />
+            {mapOverlayOpen ? (
+              <div
+                className="absolute inset-2 z-10 overflow-y-auto overscroll-contain rounded-xl bg-slate-950 shadow-2xl shadow-black/60 lg:inset-y-3 lg:left-auto lg:right-3 lg:w-[min(42rem,calc(100%-1.5rem))]"
+                role="dialog"
+                aria-label="Incident details"
+              >
+                {selectedIncident ? (
+                  <IncidentDetail
+                    incident={selectedIncident}
+                    nowMs={nowMs}
+                    onPlayAudio={handlePlayAudio}
+                    liveAudioOn={liveAudioOn}
+                    onClose={handleBack}
+                  />
+                ) : (
+                  <div className="flex items-start justify-between gap-3 rounded-xl border border-white/10 bg-slate-900/95 p-5 text-sm text-white/65">
+                    {linked.failed ? `Incident #${routeIncidentId} could not be found.` : 'Loading incident…'}
+                    <button
+                      type="button"
+                      className="rounded-lg border border-white/15 px-2 py-1 text-white/80 hover:bg-white/10"
+                      aria-label="Close incident details"
+                      onClick={handleBack}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
               </div>
-            ) : (
-              <IncidentFeed
-                incidents={feedIncidents}
-                selectedId={selectedIncident?.id ?? null}
-                nowMs={nowMs}
-                onSelect={handleSelect}
-              />
-            )}
+            ) : null}
+          </div>
+          <MapIncidentTable
+            incidents={mapTableIncidents}
+            selectedId={mapOverlayOpen ? routeIncidentId : null}
+            nowMs={nowMs}
+            onSelect={handleSelect}
+          />
+        </div>
+      ) : isDesktop ? (
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(22rem,28rem)_1fr]">
+          <div className="lg:sticky lg:top-24 lg:h-[calc(100vh-7rem)] lg:min-h-[32rem]">
+            <IncidentFeed
+              incidents={feedIncidents}
+              selectedId={selectedIncident?.id ?? null}
+              nowMs={nowMs}
+              onSelect={handleSelect}
+            />
           </div>
           <div className="lg:sticky lg:top-24">
             {routeIncidentId !== null && !selectedIncident ? (
@@ -720,18 +746,6 @@ export function DispatchPage() {
               />
             )}
           </div>
-        </div>
-      ) : view === 'map' ? (
-        <div className="space-y-3">
-          <FeedMap
-            className="h-[65vh] min-h-80"
-            pins={mapView.pins}
-            selectedId={null}
-            playingId={liveAudio.current?.id ?? null}
-            nowMs={nowMs}
-            onSelect={handleSelect}
-          />
-          <UnlocatedIncidents incidents={mapView.unlocated} nowMs={nowMs} onSelect={handleSelect} />
         </div>
       ) : (
         <IncidentFeed incidents={feedIncidents} selectedId={null} nowMs={nowMs} onSelect={handleSelect} />

@@ -40,3 +40,18 @@ export function formatFullTimestamp(timestamp: string): string {
     second: '2-digit',
   });
 }
+
+/** Compact local date and time, e.g. "Dec 5, 12:26:04 AM", for tables. */
+export function formatShortTimestamp(timestamp: string): string {
+  const parsed = new Date(timestamp);
+  if (Number.isNaN(parsed.getTime())) {
+    return 'Unknown time';
+  }
+  return parsed.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
