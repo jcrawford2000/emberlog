@@ -66,7 +66,7 @@ class ApiSink(Sink):
             address=obj["address"],
             original_text=obj["cleaned_text"],
             transcript=obj["cleaned_text"],
-            parsed={},
+            parsed=obj.get("parsed") or {},
         )
         logger.debug("Submitting to API")
         result = await api.create_incident(payload=incident)

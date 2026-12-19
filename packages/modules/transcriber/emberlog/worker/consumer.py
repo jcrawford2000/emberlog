@@ -292,6 +292,7 @@ class Worker:
             "incident_type": clean.incident_type,
             "address": clean.address,
             "cleaned_text": clean.text,
+            "parsed": clean.parsed,
             "clean_stats": vars(clean.stats),
             "created_at": created_at,  # serialized via default=str in sink
             "language": piece.language,
