@@ -1,9 +1,10 @@
-import { BellRing, Building2, CarFront, CircleHelp, Flame, HeartPulse, Radio, Siren, Truck, Wrench } from 'lucide-react';
+import { BellRing, Building2, CarFront, CircleHelp, Flame, HeartPulse, Radio, Shield, Siren, Truck, Wrench } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { citiesOfIncident } from '../units';
 import {
   CATEGORY_COLOR_CLASS,
-  categoryOfIncidentType,
+  categoryOfIncident,
+  isStagedForPd,
   type DispatchCategory,
 } from '../categories';
 import { formatFullTimestamp, formatRelativeTime } from '../time';
@@ -22,6 +23,7 @@ const CATEGORY_ICON: Record<DispatchCategory, LucideIcon> = {
   Fire: Flame,
   EMS: HeartPulse,
   MVC: CarFront,
+  PD: Shield,
   Alarm: BellRing,
   Service: Wrench,
   Other: CircleHelp,
@@ -47,7 +49,7 @@ function ChannelPill({ channel, className }: { channel: string; className: strin
 export function IncidentCard({ incident, selected, nowMs, onSelect }: IncidentCardProps) {
   const incidentType = incident.incident_type.trim();
   const address = incident.address.trim();
-  const category = categoryOfIncidentType(incidentType);
+  const category = categoryOfIncident(incident);
   const CategoryIcon = CATEGORY_ICON[category];
   const cityLabel = citiesOfIncident(incident.units).join(' · ') || 'Other';
   // The parser couldn't pull out a type or an address: say so instead of looking like normal data.
@@ -80,6 +82,12 @@ export function IncidentCard({ incident, selected, nowMs, onSelect }: IncidentCa
             <span className="inline-flex items-center gap-1 rounded-lg bg-engine px-2 py-1 text-xs font-extrabold text-white">
               <Siren className="h-3.5 w-3.5" aria-hidden />
               Special Call
+            </span>
+          ) : null}
+          {isStagedForPd(incident) ? (
+            <span className="inline-flex items-center gap-1 rounded-lg bg-dispatch-pd px-2 py-1 text-xs font-extrabold text-white">
+              <Shield className="h-3.5 w-3.5" aria-hidden />
+              Stage for PD
             </span>
           ) : null}
         </div>

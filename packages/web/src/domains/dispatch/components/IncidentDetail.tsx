@@ -9,6 +9,7 @@ import {
   Link,
   MapPinOff,
   Radio,
+  Shield,
   Siren,
   Truck,
   Wrench,
@@ -23,7 +24,8 @@ import { cityOfUnit, citiesOfIncident } from '../units';
 import { formatFullTimestamp, formatRelativeTime } from '../time';
 import {
   CATEGORY_COLOR_CLASS,
-  categoryOfIncidentType,
+  categoryOfIncident,
+  isStagedForPd,
   type DispatchCategory,
 } from '../categories';
 import {
@@ -43,6 +45,7 @@ const CATEGORY_ICON: Record<DispatchCategory, LucideIcon> = {
   Fire: Flame,
   EMS: HeartPulse,
   MVC: CarFront,
+  PD: Shield,
   Alarm: BellRing,
   Service: Wrench,
   Other: CircleHelp,
@@ -80,7 +83,7 @@ export function IncidentDetail({ incident, nowMs, onPlayAudio, liveAudioOn, onCl
     );
   }
 
-  const category = categoryOfIncidentType(incident.incident_type);
+  const category = categoryOfIncident(incident);
   const CategoryIcon = CATEGORY_ICON[category];
   const cities = citiesOfIncident(incident.units);
   const transcript = raw ? incident.original_text : incident.transcript;
@@ -109,11 +112,21 @@ export function IncidentDetail({ incident, nowMs, onPlayAudio, liveAudioOn, onCl
             Dispatched <time dateTime={incident.dispatched_at} title={formatFullTimestamp(incident.dispatched_at)}>{formatClock(incident.dispatched_at)}</time> · {formatRelativeTime(incident.dispatched_at, nowMs)} · incident #{incident.id}
           </p>
         </div>
-        {incident.special_call ? (
-          <span className="inline-flex items-center gap-1 rounded-lg bg-engine px-3 py-1.5 text-xs font-extrabold text-white">
-            <Siren className="h-4 w-4" aria-hidden />
-            SPECIAL CALL
-          </span>
+        {incident.special_call || isStagedForPd(incident) ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {incident.special_call ? (
+              <span className="inline-flex items-center gap-1 rounded-lg bg-engine px-3 py-1.5 text-xs font-extrabold text-white">
+                <Siren className="h-4 w-4" aria-hidden />
+                SPECIAL CALL
+              </span>
+            ) : null}
+            {isStagedForPd(incident) ? (
+              <span className="inline-flex items-center gap-1 rounded-lg bg-dispatch-pd px-3 py-1.5 text-xs font-extrabold text-white">
+                <Shield className="h-4 w-4" aria-hidden />
+                STAGE FOR PD
+              </span>
+            ) : null}
+          </div>
         ) : null}
       </div>
 
