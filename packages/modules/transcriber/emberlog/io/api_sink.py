@@ -64,9 +64,10 @@ class ApiSink(Sink):
             channel=obj["channel"],
             incident_type=obj["incident_type"],
             address=obj["address"],
-            original_text=obj["cleaned_text"],
+            # The splitter's raw ASR text, before cleaning; older documents may not carry it.
+            original_text=obj.get("original_text") or obj["cleaned_text"],
             transcript=obj["cleaned_text"],
-            parsed={},
+            parsed=obj.get("parsed") or {},
         )
         logger.debug("Submitting to API")
         result = await api.create_incident(payload=incident)

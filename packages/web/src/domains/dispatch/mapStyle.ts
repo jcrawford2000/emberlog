@@ -1,6 +1,6 @@
 // Map tiles and pins shared by the incident map and the feed map.
 
-import { BellRing, CarFront, CircleHelp, Cross, Flame, Wrench } from 'lucide-react';
+import { BellRing, CarFront, CircleHelp, Cross, Flame, Shield, Wrench } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -24,6 +24,7 @@ const PIN_ICON: Record<DispatchCategory, LucideIcon> = {
   Fire: Flame,
   EMS: Cross,
   MVC: CarFront,
+  PD: Shield,
   Alarm: BellRing,
   Service: Wrench,
   Other: CircleHelp,

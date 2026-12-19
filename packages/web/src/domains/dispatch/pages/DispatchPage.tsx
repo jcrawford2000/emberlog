@@ -14,7 +14,7 @@ import { useLiveAudio } from '../hooks/useLiveAudio';
 import { buildMapPins, mapIncidents } from '../feedMap';
 import { playableQueue } from '../liveAudio';
 import { citiesOfIncident } from '../units';
-import { categoryOfIncidentType, type DispatchCategory } from '../categories';
+import { categoryOfIncident, type DispatchCategory } from '../categories';
 import {
   type DispatchFiltersState,
   type DispatchIncident,
@@ -108,7 +108,7 @@ function passesFilters(incident: DispatchIncident, filters: DispatchFiltersState
   }
   if (
     filters.categories.length > 0 &&
-    !filters.categories.includes(categoryOfIncidentType(incident.incident_type))
+    !filters.categories.includes(categoryOfIncident(incident))
   ) {
     return false;
   }
@@ -121,7 +121,7 @@ function passesFilters(incident: DispatchIncident, filters: DispatchFiltersState
 function topCategory(incidents: DispatchIncident[]): { category: DispatchCategory; count: number } | null {
   const counts = new Map<DispatchCategory, number>();
   for (const incident of incidents) {
-    const category = categoryOfIncidentType(incident.incident_type);
+    const category = categoryOfIncident(incident);
     counts.set(category, (counts.get(category) ?? 0) + 1);
   }
 

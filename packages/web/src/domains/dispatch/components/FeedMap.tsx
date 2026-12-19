@@ -2,7 +2,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Maximize } from 'lucide-react';
 import { useCallback, useEffect, useRef } from 'react';
-import { CATEGORY_TEXT_CLASS, categoryOfIncidentType } from '../categories';
+import { CATEGORY_TEXT_CLASS, categoryOfIncident } from '../categories';
 import { pinOpacity, type MapPin } from '../feedMap';
 import { MAX_ZOOM, PIN_ANCHOR, PIN_SIZE, TILE_ATTRIBUTION, TILE_URL, pinSvg } from '../mapStyle';
 import type { DispatchIncident } from '../types';
@@ -25,7 +25,7 @@ const FIT_PADDING: [number, number] = [40, 40];
 
 function pinHtml(pin: MapPin<DispatchIncident>, selected: boolean, pulsing: boolean): string {
   const count = pin.incidents.length;
-  const category = categoryOfIncidentType(pin.latest.incident_type);
+  const category = categoryOfIncident(pin.latest);
   return (
     '<div class="relative h-8 w-8">' +
     (pulsing
@@ -112,7 +112,7 @@ export function FeedMap({ pins, selectedId, playingId, nowMs, onSelect, classNam
       const selected = pin.incidents.some((incident) => incident.id === selectedId);
       const pulsing = playingId !== null && pin.incidents.some((incident) => incident.id === playingId);
       const html = pinHtml(pin, selected, pulsing);
-      const className = CATEGORY_TEXT_CLASS[categoryOfIncidentType(pin.latest.incident_type)];
+      const className = CATEGORY_TEXT_CLASS[categoryOfIncident(pin.latest)];
       const signature = `${className}|${html}`;
       const icon = () => L.divIcon({ className, html, iconSize: PIN_SIZE, iconAnchor: PIN_ANCHOR });
       let entry = markers.get(pin.key);
