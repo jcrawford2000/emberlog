@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAP_WINDOW_MS, OLDEST_PIN_OPACITY, addressKey, buildMapPins, pinOpacity } from './feedMap.ts';
+import { MAP_WINDOW_MS, OLDEST_PIN_OPACITY, addressKey, buildMapPins, mapIncidents, pinOpacity } from './feedMap.ts';
 
 const NOW = Date.parse('2026-12-18T09:00:00-07:00');
 const MIN = 60_000;
@@ -64,4 +64,21 @@ test('pins fade with age', () => {
   assert.equal(pinOpacity(NOW - MAP_WINDOW_MS, NOW), OLDEST_PIN_OPACITY);
   assert.ok(pinOpacity(NOW - 15 * MIN, NOW) < 1 && pinOpacity(NOW - 15 * MIN, NOW) > OLDEST_PIN_OPACITY);
   assert.equal(pinOpacity(NOW + MIN, NOW), 1);
+});
+
+test('the table lists every incident the map stands for, newest first', () => {
+  const view = buildMapPins(
+    [
+      incident(1, 2, '100 W Main St'),
+      incident(2, 10, '100 W Main St'),
+      incident(3, 5, 'Somewhere unheard', false),
+      incident(4, 45, '9 E Old St'),
+      incident(5, 50, 'Too old to list', false),
+    ],
+    NOW
+  );
+  assert.deepEqual(
+    mapIncidents(view).map((item) => item.id),
+    [1, 3, 2]
+  );
 });

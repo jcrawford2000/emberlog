@@ -107,3 +107,10 @@ export function pinOpacity(latestMs: number, nowMs: number): number {
   const age = Math.min(Math.max((nowMs - latestMs) / MAP_WINDOW_MS, 0), 1);
   return Math.round((1 - age * (1 - OLDEST_PIN_OPACITY)) * 100) / 100;
 }
+
+/** Every incident the map stands for (its pins' and the unlocated ones), newest first. */
+export function mapIncidents<T extends Mappable>(view: { pins: MapPin<T>[]; unlocated: T[] }): T[] {
+  return [...view.pins.flatMap((pin) => pin.incidents), ...view.unlocated].sort(
+    (left, right) => dispatchedMs(right) - dispatchedMs(left) || right.id - left.id
+  );
+}
