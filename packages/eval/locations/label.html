@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Where was it?</title>
+<style>
+  :root { color-scheme: light dark; --bg: light-dark(#f6f6f4, #161614); --panel: light-dark(#fff, #1f1f1c);
+    --ink: light-dark(#1d1d1b, #ecece6); --muted: light-dark(#5f5f5a, #a3a39b); --line: light-dark(#d9d9d2, #3a3a34);
+    --accent: light-dark(#b23a08, #fb923c); --sel: light-dark(#fde7d9, #3a2a1d); }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 760px; padding: 16px; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, sans-serif; }
+  header { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  h1 { font-size: 22px; margin: 0; } h2 { font-size: 14px; margin: 18px 0 6px; color: var(--muted); font-weight: 600; }
+  .muted { color: var(--muted); font-size: 14px; }
+  progress { width: 100%; accent-color: var(--accent); }
+  audio { width: 100%; margin: 12px 0; }
+  .transcript { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  button, input { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-height: 44px; }
+  button { cursor: pointer; } button:hover { border-color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .choices { display: grid; gap: 6px; } .choices button { display: flex; justify-content: space-between; gap: 12px; text-align: left; }
+  .choices button[aria-pressed=true], .row button[aria-pressed=true] { background: var(--sel); border-color: var(--accent); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; } .row input { flex: 1; min-width: 200px; }
+  #status { min-height: 24px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<header>
+  <button id="previous">Previous</button>
+  <div class="muted" id="count" style="text-align:center"></div>
+  <button id="next">Next</button>
+</header>
+<progress id="progress"></progress>
+<h1 id="heard"></h1>
+<div class="muted" id="about"></div>
+<audio id="audio" controls></audio>
+<div class="transcript" id="transcript"></div>
+
+<h2>Real addresses that sound similar, in alphabetical order</h2>
+<div class="choices" id="choices"></div>
+
+<h2>Not listed? Type what you hear, with the city if you know it</h2>
+<form class="row" id="form"><input id="typed" aria-label="Address" placeholder="4020 E Creosote Dr, Phoenix" autocomplete="off"><button>Look up</button></form>
+<div class="choices" id="found" style="margin-top:6px"></div>
+
+<h2>Or</h2>
+<div class="row">
+  <button id="unclear">Can't tell from the audio</button>
+  <button id="no_address">No address was given</button>
+</div>
+<div id="status" role="status" class="muted"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let items = [], at = 0;
+
+function choice(label, detail, answer) {
+  const button = document.createElement("button");
+  const left = document.createElement("span"), right = document.createElement("span");
+  left.textContent = label; right.textContent = detail; right.className = "muted";
+  button.append(left, right);
+  const saved = items[at].answer;
+  button.setAttribute("aria-pressed", saved?.kind === "address" && saved.address === answer.address);
+  button.onclick = () => save(answer);
+  return button;
+}
+
+function show() {
+  const item = items[at];
+  const done = items.filter((i) => i.answer).length;
+  $("count").textContent = `${at + 1} of ${items.length}, ${done} answered`;
+  $("progress").max = items.length; $("progress").value = done;
+  $("heard").textContent = item.address;
+  $("about").textContent = [item.incident_type, item.units.join(", ")].filter(Boolean).join(" · ");
+  $("transcript").textContent = item.transcript;
+  $("audio").src = `/audio/${item.id}`;
+  $("typed").value = ""; $("found").replaceChildren(); $("status").textContent = "";
+  const sorted = [...item.candidates].sort((a, b) => a.address.localeCompare(b.address, undefined, { numeric: true }));
+  $("choices").replaceChildren(...sorted.map((c) =>
+    choice(c.address, `${c.km} km from the unit${c.approximate ? ", exact spot unknown" : ""}`, { kind: "address", address: c.address, point: [c.lat, c.lon] })));
+  if (!sorted.length) $("choices").textContent = "None found.";
+  for (const kind of ["unclear", "no_address"]) $(kind).setAttribute("aria-pressed", item.answer?.kind === kind);
+  if (item.answer?.kind === "address" && !sorted.some((c) => c.address === item.answer.address))
+    $("found").replaceChildren(choice(item.answer.address, "your answer", item.answer));
+  $("previous").disabled = at === 0; $("next").disabled = at === items.length - 1;
+}
+
+function go(to) { at = Math.max(0, Math.min(items.length - 1, to)); show(); scrollTo(0, 0); $("audio").play().catch(() => {}); }
+
+async function save(answer) {
+  const item = items[at];
+  try {
+    const response = await fetch(`/api/answer/${item.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(answer) });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error);
+    Object.assign(item, body);
+  } catch (error) { $("status").textContent = `Not saved: ${error.message}`; return; }
+  const next = items.findIndex((i, index) => index > at && !i.answer);
+  if (next >= 0) go(next); else { show(); $("status").textContent = "Saved. Nothing left after this one."; }
+}
+
+$("form").onsubmit = async (event) => {
+  event.preventDefault();
+  const text = $("typed").value.trim(); if (!text) return;
+  const id = items[at].id;
+  $("status").textContent = "Looking it up";
+  let found = [], problem = "";
+  try {
+    const response = await fetch(`/api/look-up?text=${encodeURIComponent(text)}`);
+    const body = await response.json();
+    if (response.ok) found = body; else problem = body.error;
+  } catch { problem = "The page's server didn't answer"; }
+  if (items[at].id !== id) return;
+  $("status").textContent = problem;
+  $("found").replaceChildren(...found.map((f) => choice(f.address, "found", { kind: "address", address: f.address, point: f.point })),
+    choice(text, "save as typed, without a location", { kind: "address", address: text, point: null }));
+};
+for (const kind of ["unclear", "no_address"]) $(kind).onclick = () => save({ kind });
+$("previous").onclick = () => go(at - 1);
+$("next").onclick = () => go(at + 1);
+
+fetch("/api/items").then((r) => r.json()).then((data) => {
+  items = data; at = Math.max(0, items.findIndex((i) => !i.answer)); show();
+});
+</script>
+</body>
+</html>
