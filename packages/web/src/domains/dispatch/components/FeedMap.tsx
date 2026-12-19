@@ -4,7 +4,7 @@ import { Maximize } from 'lucide-react';
 import { useCallback, useEffect, useRef } from 'react';
 import { CATEGORY_TEXT_CLASS, categoryOfIncidentType } from '../categories';
 import { pinOpacity, type MapPin } from '../feedMap';
-import { DARK_TILES_CLASS, MAX_ZOOM, PIN_ANCHOR, PIN_SIZE, TILE_ATTRIBUTION, TILE_URL, pinSvg } from '../mapStyle';
+import { MAX_ZOOM, PIN_ANCHOR, PIN_SIZE, TILE_ATTRIBUTION, TILE_URL, pinSvg } from '../mapStyle';
 import type { DispatchIncident } from '../types';
 
 interface FeedMapProps {
@@ -81,7 +81,7 @@ export function FeedMap({ pins, selectedId, playingId, nowMs, onSelect, classNam
     }
     const map = L.map(container, { center: EMPTY_CENTER, zoom: EMPTY_ZOOM, scrollWheelZoom: true });
     map.attributionControl.setPrefix(false);
-    L.tileLayer(TILE_URL, { attribution: TILE_ATTRIBUTION, className: DARK_TILES_CLASS, maxZoom: MAX_ZOOM }).addTo(map);
+    L.tileLayer(TILE_URL, { attribution: TILE_ATTRIBUTION, maxZoom: MAX_ZOOM }).addTo(map);
     mapRef.current = map;
     const markers = markersRef.current;
 
