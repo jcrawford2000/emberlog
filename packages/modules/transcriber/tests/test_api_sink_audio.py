@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -85,9 +86,11 @@ class FakeApi:
     def __init__(self, put_statuses: list[int | Exception]):
         self.put_statuses = list(put_statuses)
         self.puts: list[httpx.Request] = []
+        self.posts: list[httpx.Request] = []
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         if request.method == "POST":
+            self.posts.append(request)
             return httpx.Response(
                 201,
                 json={
@@ -185,3 +188,48 @@ async def test_sink_upload_disabled(fake_api, monkeypatch) -> None:
     res = await _run_sink()
     assert res.ok and res.extra["audio_uploaded"] is False
     assert api.puts == []
+
+
+# --- incident payload -------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_sink_forwards_parsed(fake_api, monkeypatch) -> None:
+    monkeypatch.setattr(get_settings(), "audio_upload_enabled", False)
+    api = fake_api([])
+    incident = dict(INCIDENT, parsed={"stage_for_pd": True, "incident_code": "962"})
+    await ApiSink().process(
+        transcript=None, incident=incident, audio_path=SAMPLE_WAV, out_dir=Path("x")
+    )
+    (post,) = api.posts
+    assert json.loads(post.content)["parsed"] == {"stage_for_pd": True, "incident_code": "962"}
+
+
+@pytest.mark.asyncio
+async def test_sink_sends_empty_parsed_when_missing(fake_api, monkeypatch) -> None:
+    monkeypatch.setattr(get_settings(), "audio_upload_enabled", False)
+    api = fake_api([])
+    await _run_sink()
+    (post,) = api.posts
+    assert json.loads(post.content)["parsed"] == {}
+
+
+@pytest.mark.asyncio
+async def test_sink_sends_raw_text_as_original(fake_api, monkeypatch) -> None:
+    monkeypatch.setattr(get_settings(), "audio_upload_enabled", False)
+    api = fake_api([])
+    incident = dict(INCIDENT, original_text="raw asr text", cleaned_text="cleaned text")
+    await ApiSink().process(
+        transcript=None, incident=incident, audio_path=SAMPLE_WAV, out_dir=Path("x")
+    )
+    body = json.loads(api.posts[0].content)
+    assert body["original_text"] == "raw asr text"
+    assert body["transcript"] == "cleaned text"
+
+
+@pytest.mark.asyncio
+async def test_sink_falls_back_to_cleaned_text_without_original(fake_api, monkeypatch) -> None:
+    monkeypatch.setattr(get_settings(), "audio_upload_enabled", False)
+    api = fake_api([])
+    await _run_sink()
+    assert json.loads(api.posts[0].content)["original_text"] == "text"
