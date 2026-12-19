@@ -44,6 +44,10 @@ SQL_INCIDENT_EXISTS = "SELECT 1 FROM incidents WHERE id = %(id)s"
 log = logging.getLogger("emberlog_api.v1.db.repositories.incidents")
 
 
+class IncidentNotFound(ValueError):
+    """No incident with that id."""
+
+
 async def insert_incident(
     pool, payload: IncidentIn, geocoded: GeocodeResult | None = None
 ) -> dict[str, Any]:
@@ -92,7 +96,7 @@ async def select_incident(pool, incident_id: int) -> IncidentOut:
             await cur.execute(SQL_SELECT_INCIDENT, params)
             row = await cur.fetchone()
             if row is None:
-                raise ValueError(f"Incident {incident_id} not found")
+                raise IncidentNotFound(f"Incident {incident_id} not found")
             return _row_to_incident(row)
 
 

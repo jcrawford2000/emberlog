@@ -62,10 +62,26 @@ async def list_incidents(
     return IncidentListOut(items=items, total=total, page=page, page_size=page_size)
 
 
-@router.get("/{incident_id}", name="get_incident", response_model=IncidentOut)
+@router.get(
+    "/{incident_id}",
+    name="get_incident",
+    response_model=IncidentOut,
+    responses={404: {"description": "Incident not found"}},
+)
 async def get_incident(incident_id: int, pool: AsyncConnectionPool = Depends(get_pool)):
-    resp = await incidents.select_incident(pool=pool, incident_id=incident_id)
-    return resp
+    try:
+        return await incidents.select_incident(pool=pool, incident_id=incident_id)
+    except incidents.IncidentNotFound:
+        return JSONResponse(
+            status_code=status.HTTP_404_NOT_FOUND,
+            content={
+                "error": {
+                    "code": "incident_not_found",
+                    "message": f"Incident {incident_id} not found.",
+                    "details": {},
+                }
+            },
+        )
 
 
 def _error(status_code: int, code: str, message: str, **details) -> JSONResponse:
