@@ -151,7 +151,7 @@ async def test_new_incident_is_stored_and_published_with_its_location(
 ):
     stored, published = [], []
 
-    async def fake_insert(pool, payload, geocoded):
+    async def fake_insert(pool, payload, geocoded, **_):
         stored.append((geocoded.status, geocoded.lat, geocoded.lon))
         return {"id": 42, "created_at": datetime(2026, 12, 16, tzinfo=UTC)}
 

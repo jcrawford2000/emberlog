@@ -108,6 +108,21 @@ Each incident carries its location, looked up from its address when it is stored
     otherwise `null`.
 -   `inferred_address`: set only when `geocode_status` is `inferred`, otherwise `null`.
 
+### Linked dispatches
+
+When a dispatch is stored, the API links it to the incident it adds to (a Special Call,
+a second call to the same house). Links are set only by the API, never edited by hand.
+
+-   `parent_incident_id`: the incident this dispatch adds to, or `null` when it starts its
+    own. It is the most recent incident with the same normalized address dispatched up to
+    `INCIDENT_LINK_WINDOW_MINUTES` (default 120) before it, with the channel as tiebreaker;
+    when that incident is itself linked, its parent is used instead. A parent never has a
+    parent of its own, so links never nest. Nothing matching leaves it `null`.
+-   `linked_incident_ids`: ids of the dispatches linked to this incident, oldest first;
+    `[]` when there are none.
+-   Storing a linked dispatch publishes `dispatch.incident.created` for it, then
+    `dispatch.incident.updated` for its parent (whose `linked_incident_ids` grew).
+
 ### Inferred locations
 
 When the geocoder can't place an address, the locator module may infer the real address

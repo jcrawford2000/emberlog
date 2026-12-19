@@ -1,15 +1,20 @@
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from psycopg.types.json import Json
 
 from emberlog_api.app.services.geocoder import GeocodeResult
+from emberlog_api.app.services.incident_links import (
+    LinkCandidate,
+    address_key,
+    choose_parent,
+)
 from emberlog_api.models.incident import IncidentIn, IncidentOut, NewIncident
 
 SQL_INSERT = """
-INSERT INTO incidents (dispatched_at, special_call, units, channel, incident_type, address, source_audio, original_text, transcript, parsed, lat, lon, geocode_status)
-VALUES (%(dispatched_at)s, %(special_call)s, %(units)s, %(channel)s, %(incident_type)s, %(address)s, %(source_audio)s, %(original_text)s, %(transcript)s, %(parsed)s, %(lat)s, %(lon)s, %(geocode_status)s)
+INSERT INTO incidents (dispatched_at, special_call, units, channel, incident_type, address, source_audio, original_text, transcript, parsed, lat, lon, geocode_status, parent_incident_id)
+VALUES (%(dispatched_at)s, %(special_call)s, %(units)s, %(channel)s, %(incident_type)s, %(address)s, %(source_audio)s, %(original_text)s, %(transcript)s, %(parsed)s, %(lat)s, %(lon)s, %(geocode_status)s, %(parent_incident_id)s)
 RETURNING id, created_at
 """
 
@@ -20,9 +25,29 @@ RETURNING id
 """
 
 # Columns read into IncidentOut, in the order _row_to_incident expects.
+# linked_incident_ids is derived: the dispatches that link to this one.
 INCIDENT_COLUMNS = """id, dispatched_at, special_call, units, channel, incident_type, address,
        source_audio, original_text, transcript, parsed, created_at, lat, lon,
-       geocode_status, inferred_address"""
+       geocode_status, inferred_address, parent_incident_id,
+       ARRAY(
+           SELECT linked.id
+           FROM incidents AS linked
+           WHERE linked.parent_incident_id = incidents.id
+           ORDER BY linked.dispatched_at, linked.id
+       ) AS linked_incident_ids"""
+
+# Earlier incidents a new dispatch may link to, newest first.
+SQL_SELECT_LINK_CANDIDATES = """
+SELECT id, dispatched_at, address, channel, parent_incident_id
+FROM incidents
+WHERE dispatched_at >= %(dispatched_at)s - %(window)s
+  AND dispatched_at <= %(dispatched_at)s
+  AND address IS NOT NULL
+ORDER BY dispatched_at DESC, id DESC
+"""
+
+# Two dispatches to one address stored at once must not both start an incident.
+SQL_LOCK_ADDRESS = "SELECT pg_advisory_xact_lock(hashtext(%(key)s))"
 
 SQL_SELECT_INCIDENT = f"""
 SELECT {INCIDENT_COLUMNS}
@@ -49,8 +74,16 @@ class IncidentNotFound(ValueError):
 
 
 async def insert_incident(
-    pool, payload: IncidentIn, geocoded: GeocodeResult | None = None
+    pool,
+    payload: IncidentIn,
+    geocoded: GeocodeResult | None = None,
+    *,
+    link_window: timedelta = timedelta(hours=2),
 ) -> dict[str, Any]:
+    """Store a dispatch, linked to the incident it adds to, and queue it in the outbox.
+
+    Returns id, created_at and parent_incident_id (None when unlinked).
+    """
     log.debug("Inserting new incident")
     params = {
         "dispatched_at": payload.dispatched_at,
@@ -66,14 +99,23 @@ async def insert_incident(
         "lat": geocoded.lat if geocoded else None,
         "lon": geocoded.lon if geocoded else None,
         "geocode_status": geocoded.status if geocoded else None,
+        "parent_incident_id": None,
     }
     async with pool.connection() as conn:
         async with conn.cursor() as cur:
+            params["parent_incident_id"] = await _find_parent(
+                cur, payload, link_window
+            )
             await cur.execute(SQL_INSERT, params)
             row = await cur.fetchone()
             inc_id = row[0]
             created_at = row[1]
-            log.info("Incident %s inserted at %s", inc_id, created_at)
+            log.info(
+                "Incident %s inserted at %s (parent %s)",
+                inc_id,
+                created_at,
+                params["parent_incident_id"],
+            )
             outbox_params = {
                 "incident_id": inc_id,
                 "created_at": created_at,
@@ -84,7 +126,25 @@ async def insert_incident(
             await cur.execute(SQL_OUTBOX_INSERT, outbox_params)
             row = await cur.fetchone()
             log.info("Notifier Outbox record created. ID:%s", row[0])
-            return {"id": inc_id, "created_at": created_at}
+            return {
+                "id": inc_id,
+                "created_at": created_at,
+                "parent_incident_id": params["parent_incident_id"],
+            }
+
+
+async def _find_parent(cur, payload: IncidentIn, window: timedelta) -> int | None:
+    """The incident this dispatch adds to, if any (see services.incident_links)."""
+    key = address_key(payload.address)
+    if not key:
+        return None
+    await cur.execute(SQL_LOCK_ADDRESS, {"key": key})
+    await cur.execute(
+        SQL_SELECT_LINK_CANDIDATES,
+        {"dispatched_at": payload.dispatched_at, "window": window},
+    )
+    candidates = [LinkCandidate(*row) for row in await cur.fetchall()]
+    return choose_parent(candidates, address=payload.address, channel=payload.channel)
 
 
 async def select_incident(pool, incident_id: int) -> IncidentOut:
@@ -118,6 +178,8 @@ def _row_to_incident(row) -> IncidentOut:
         lon=row[13],
         geocode_status=row[14],
         inferred_address=row[15],
+        parent_incident_id=row[16],
+        linked_incident_ids=list(row[17] or []),
     )
 
 

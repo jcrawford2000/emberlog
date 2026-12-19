@@ -216,7 +216,7 @@ async def test_pagination_parameters(async_client):
 async def test_create_incident_publishes_canonical_dispatch_event(async_client, monkeypatch):
     published: list[IncidentOut] = []
 
-    async def fake_insert_incident(pool, payload):
+    async def fake_insert_incident(pool, payload, **_):
         assert payload.incident_type == "Structure Fire"
         return {"id": 42, "created_at": datetime(2026, 5, 29, 17, 43, 30, tzinfo=timezone.utc)}
 

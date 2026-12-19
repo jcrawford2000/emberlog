@@ -58,6 +58,9 @@ class Settings(BaseSettings):
     # box: min_lat, min_lon, max_lat, max_lon. Default covers Maricopa and
     # Pinal counties.
     location_bounds: tuple[float, float, float, float] = (32.4, -113.4, 34.1, -110.4)
+    # A new dispatch links to an incident at the same address dispatched up to
+    # this many minutes before it (roadmap Phase 5).
+    incident_link_window_minutes: int = 120
 
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",
