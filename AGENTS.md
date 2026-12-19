@@ -149,6 +149,8 @@ phoenix-regional/
   response_modifiers.json
   freeways.json
   asr_corrections.json   # scoped + ordered corrections, the tuning surface
+  fire_stations.json     # station number -> [lat, lon]; read by the locator module
+  locator_instructions.md  # the locator's model instructions; never put test-set examples here
 
 The parser core stays generic. Adding a missing type = edit the data file, never the code.
 
