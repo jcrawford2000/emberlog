@@ -93,7 +93,7 @@ Shipped in #62 (table), #63 (API endpoints), #64 (transcriber upload) and the we
     waveform computed from the audio in the browser. Replaces the current fake waveform
     and dead play button. Incidents older than 30 days show "Audio no longer available".
 
-## Phase 4: Working map *(D2, D3)* — done, except item 17
+## Phase 4: Working map *(D2, D3)* — done
 
 15. **Geocode incidents** in the API when they're stored, using the Maricopa County
     geocoder, including intersections ("27th Ave and Indian School"). Only the address is
