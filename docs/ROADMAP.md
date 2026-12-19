@@ -17,7 +17,7 @@ matching canon doc (`API_CONTRACT`, `EVENT_MODEL`) in the same PR.
 | D1 | Where dispatch audio lives so the browser can play it | Phase 3 | **Postgres, via the API.** The transcriber cuts each dispatch out of its recording, encodes it as Opus (it already has ffmpeg) and uploads it to a new API endpoint; the API stores the bytes in its own table (not on `incidents`). Clips are kept **30 days**: each upload deletes older clips, so no scheduler is needed. Rejected: MinIO (a new service for ~1 GB/year) and the transcriber serving its own files (couples the browser to the GPU host, breaks `DEPLOYMENT_MODEL`). |
 | D2 | Geocoding source for the map | Phase 4 | **The Maricopa County public geocoder**, behind a small interface so it can be swapped. It handles intersections, which dispatches use often. Sending addresses to it is fine: they are already broadcast over the air. |
 | D3 | Map rendering | Phase 4 | **Leaflet with OpenStreetMap tiles** (a dark tile style to match the theme). |
-| D4 | How a Special Call finds its original dispatch | Phase 5 | **Matched in the API when the special call is stored**, saved as a nullable `parent_incident_id`. Every dispatch, special calls included, states the address. The UI stays read-only: no manual linking or unlinking. Rule details in Phase 5. |
+| D4 | How a Special Call (or any later dispatch to the same address) finds its original dispatch | Phase 5 | **Matched in the API when the dispatch is stored**, saved as a nullable `parent_incident_id`. Every dispatch, special calls included, states the address. Widened 2026-12-18 from special calls only to any dispatch, so repeat calls to one address group too. The UI stays read-only: no manual linking or unlinking. Rule details in Phase 5. |
 | D5 | Where ntfy notifications are sent from, and what triggers them | Phase 6 | **Self-hosted ntfy in the cluster; the API's outbox drain publishes to it directly.** Rules live in the API config map. Single recipient (Justin, Android) for now, so no iOS upstream is needed. The old notifier (Firebase users, sms/email/web channels, its tables and `notifier_base_url`) is not in use and is removed. Per-user profiles and notification settings in the web UI are a future roadmap. |
 
 ---
@@ -137,16 +137,20 @@ Shipped in #62 (table), #63 (API endpoints), #64 (transcriber upload) and the we
     a hollow "Likely location" pin. Runs in trial mode (logs only) until 50 fresh picks are
     confirmed by ear with at least 45 right; then live, then once over the last 30 days.
 
-## Phase 5: Link Special Calls to the original dispatch *(D4)*
+## Phase 5: Link Special Calls (and repeat dispatches) to the original dispatch *(D4)*
 
 A Special Call always adds units to an existing incident, and always states its address.
+Other dispatches to the same address soon after (a second 911 call, a re-dispatch) belong
+to the same incident too.
 *(Your item 5.)*
 
-18. **Matching rule in the API**, run when a special call is stored: the most recent
-    non-special incident with the same normalized address dispatched within the previous
-    **2 hours**, using the channel as a tiebreaker. Most special calls come within 30
-    minutes; the 2-hour window covers major incidents. When nothing matches, leave it
-    unlinked rather than guessing. Links are never edited by hand.
+18. **Matching rule in the API**, run when any dispatch is stored: the most recent
+    incident with the same normalized address dispatched within the previous **2 hours**,
+    using the channel as a tiebreaker. The new dispatch links to that incident's parent if
+    it has one, otherwise to the incident itself, so every link points at the first
+    dispatch and links never nest. Most special calls come within 30 minutes; the 2-hour
+    window covers major incidents. When nothing matches, leave it unlinked rather than
+    guessing. Links are never edited by hand.
 19. **Schema and events:** add nullable `parent_incident_id` to incidents, include it in
     `dispatch.incident.created`, and send `dispatch.incident.updated` for the parent so the
     UI can show the added units. Update `EVENT_MODEL`.
