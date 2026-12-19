@@ -64,3 +64,15 @@ def test_free_fire_mishearing_corrected_to_tree_fire(heard: str) -> None:
     c = clean_transcript(t)
     assert c.incident_type is not None
     assert c.incident_type.lower() == "tree fire"
+
+
+@pytest.mark.parametrize("heard", ["Salt", "salt"])
+def test_salt_mishearing_corrected_to_assault(heard: str) -> None:
+    # Incident 410319: Whisper dropped the leading "As" of "Assault".
+    t = Transcript(
+        audio_path=Path("/x/a.wav"),
+        text=f"Ladder 10 K-Deck 9 {heard} 1921 West Clarendon Avenue Ladder 10 K-Deck 9",
+    )
+    c = clean_transcript(t)
+    assert c.incident_type == "Assault"
+    assert c.address == "1921 W Clarendon Ave"
