@@ -179,6 +179,28 @@ async def publish_dispatch_incident_created(incident: IncidentOut) -> None:
     await publish_event(build_dispatch_incident_created_event(incident))
 
 
+def build_dispatch_incident_updated_event(
+    incident: IncidentOut, *, occurred_at: datetime | None = None
+) -> dict[str, Any]:
+    """Build the canonical envelope for a changed incident: the whole incident, as stored now."""
+    return {
+        "event_id": str(uuid.uuid4()),
+        "event_type": "dispatch.incident.updated",
+        "schema_version": "1.0.0",
+        "timestamp": _to_iso_z(occurred_at or datetime.now(UTC)),
+        "source": {
+            "module": "emberlog-api",
+            "instance": "api",
+        },
+        "payload": incident.model_dump(mode="json"),
+    }
+
+
+async def publish_dispatch_incident_updated(incident: IncidentOut) -> None:
+    """Publish a changed incident on the canonical event SSE stream."""
+    await publish_event(build_dispatch_incident_updated_event(incident))
+
+
 @router.get("")
 async def stream_events(
     request: Request,
