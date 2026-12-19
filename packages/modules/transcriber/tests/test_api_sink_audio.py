@@ -212,3 +212,24 @@ async def test_sink_sends_empty_parsed_when_missing(fake_api, monkeypatch) -> No
     await _run_sink()
     (post,) = api.posts
     assert json.loads(post.content)["parsed"] == {}
+
+
+@pytest.mark.asyncio
+async def test_sink_sends_raw_text_as_original(fake_api, monkeypatch) -> None:
+    monkeypatch.setattr(get_settings(), "audio_upload_enabled", False)
+    api = fake_api([])
+    incident = dict(INCIDENT, original_text="raw asr text", cleaned_text="cleaned text")
+    await ApiSink().process(
+        transcript=None, incident=incident, audio_path=SAMPLE_WAV, out_dir=Path("x")
+    )
+    body = json.loads(api.posts[0].content)
+    assert body["original_text"] == "raw asr text"
+    assert body["transcript"] == "cleaned text"
+
+
+@pytest.mark.asyncio
+async def test_sink_falls_back_to_cleaned_text_without_original(fake_api, monkeypatch) -> None:
+    monkeypatch.setattr(get_settings(), "audio_upload_enabled", False)
+    api = fake_api([])
+    await _run_sink()
+    assert json.loads(api.posts[0].content)["original_text"] == "text"
