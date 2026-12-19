@@ -1,3 +1,4 @@
+from emberlog_api.app.core import write_auth
 from datetime import datetime, timezone
 
 import pytest
@@ -12,6 +13,7 @@ from emberlog_api.models.incident_audio import IncidentAudioOut
 
 audio_app = FastAPI()
 audio_app.include_router(incident_audio.router, prefix="/api/v1")
+write_auth.install(audio_app)
 
 CLIP = bytes(range(256)) * 4  # 1024 bytes
 KNOWN_INCIDENTS = {7}

@@ -145,7 +145,8 @@ limited time (`INCIDENT_AUDIO_RETENTION_DAYS`, default 30).
     can seek; an unsatisfiable range returns `416`.
 -   `404` when the incident has no clip or its clip has expired.
 
-Errors from these endpoints use the error structure in section 6.
+Errors from these endpoints use the error structure in section 6. The `PUT` endpoints need
+the write key (section 7).
 
 ------------------------------------------------------------------------
 
@@ -248,13 +249,25 @@ Validation errors SHOULD clearly indicate schema violations.
 
 ------------------------------------------------------------------------
 
-# 7. Authentication (Deferred)
+# 7. Authentication
 
-Authentication is not required in v0.x for local deployments.
+Reads (`GET`, including the SSE stream) are open: the web app reads from anywhere.
+
+Every request that changes data (`POST`, `PUT`) MUST carry the write key:
+
+``` http
+X-API-Key: <API_WRITE_KEY>
+```
+
+-   Modules that write (the transcriber, the locator) hold the key in their own
+    configuration. Browsers never do.
+-   `401` (`unauthorized`) when the header is missing or wrong.
+-   `503` (`writes_disabled`) when the API has no key configured: it refuses writes
+    rather than accepting them from anyone.
 
 Future versions MAY introduce:
 
--   Token-based ingest authentication
+-   Per-module keys
 -   Role-based access for command endpoints
 -   Audit logging
 

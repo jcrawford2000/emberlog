@@ -6,6 +6,7 @@ from emberlog_api.app.api.v1.routers.sse import (
     publish_dispatch_incident_updated,
 )
 from emberlog_api.app.core.settings import settings
+from emberlog_api.app.core.write_auth import require_write_key
 from emberlog_api.app.db.pool import get_pool
 from emberlog_api.app.db.repositories import incidents
 from emberlog_api.app.services.geocoder import geocode_incident, get_geocoder_client
@@ -79,7 +80,9 @@ def _error(status_code: int, code: str, message: str, **details) -> JSONResponse
     "/{incident_id}/location",
     name="put_incident_location",
     response_model=IncidentOut,
+    dependencies=[Depends(require_write_key)],
     responses={
+        401: {"description": "Missing or wrong X-API-Key"},
         404: {"description": "Incident not found"},
         409: {"description": "The geocoder already placed this incident"},
         422: {"description": "Invalid body, or coordinates outside the region"},
@@ -138,6 +141,8 @@ async def put_incident_location(
     response_model=NewIncident,
     status_code=status.HTTP_201_CREATED,
     name="create_incident",
+    dependencies=[Depends(require_write_key)],
+    responses={401: {"description": "Missing or wrong X-API-Key"}},
 )
 async def create_incident(
     request: Request,

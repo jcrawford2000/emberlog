@@ -147,7 +147,7 @@ FOUND = {"candidates": [candidate("1402 E ROOSEVELT ST, PHOENIX, AZ, 85006", lat
     ],
 )
 async def test_new_incident_is_stored_and_published_with_its_location(
-    monkeypatch, handler, expected
+    monkeypatch, write_key, handler, expected
 ):
     stored, published = [], []
 
@@ -167,7 +167,9 @@ async def test_new_incident_is_stored_and_published_with_its_location(
         app.dependency_overrides[get_pool] = lambda: None
         app.dependency_overrides[get_geocoder_client] = lambda: geocoder_client
         async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://testserver"
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://testserver",
+            headers={"X-API-Key": write_key},
         ) as api:
             response = await api.post(
                 "/api/v1/incidents/",

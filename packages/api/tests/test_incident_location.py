@@ -1,3 +1,4 @@
+from emberlog_api.app.core import write_auth
 from datetime import datetime, timezone
 
 import pytest
@@ -11,6 +12,7 @@ from emberlog_api.models.incident import IncidentOut
 
 location_app = FastAPI()
 location_app.include_router(incidents.router, prefix="/api/v1")
+write_auth.install(location_app)
 
 BODY = {"address": "1110 N Dysart Rd", "lat": 33.4612, "lon": -112.3415}
 
