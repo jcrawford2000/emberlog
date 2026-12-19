@@ -1,13 +1,18 @@
 import logging
 from datetime import datetime
 
-from emberlog_api.app.api.v1.routers.sse import publish_dispatch_incident_created
+from emberlog_api.app.api.v1.routers.sse import (
+    publish_dispatch_incident_created,
+    publish_dispatch_incident_updated,
+)
+from emberlog_api.app.core.settings import settings
 from emberlog_api.app.db.pool import get_pool
 from emberlog_api.app.db.repositories import incidents
 from emberlog_api.app.services.geocoder import geocode_incident, get_geocoder_client
 from emberlog_api.models.incident import (
     IncidentIn,
     IncidentListOut,
+    IncidentLocationIn,
     IncidentOut,
     Links,
     LinkTarget,
@@ -76,6 +81,72 @@ async def get_incident(incident_id: int, pool: AsyncConnectionPool = Depends(get
                 }
             },
         )
+
+
+def _error(status_code: int, code: str, message: str, **details) -> JSONResponse:
+    """Error body in the API_CONTRACT shape."""
+    return JSONResponse(
+        status_code=status_code,
+        content={"error": {"code": code, "message": message, "details": details}},
+    )
+
+
+@router.put(
+    "/{incident_id}/location",
+    name="put_incident_location",
+    response_model=IncidentOut,
+    responses={
+        404: {"description": "Incident not found"},
+        409: {"description": "The geocoder already placed this incident"},
+        422: {"description": "Invalid body, or coordinates outside the region"},
+    },
+)
+async def put_incident_location(
+    incident_id: int,
+    payload: IncidentLocationIn,
+    pool: AsyncConnectionPool = Depends(get_pool),
+):
+    """Store a location inferred for an incident the geocoder couldn't place (used by the locator).
+
+    Sets geocode_status to "inferred"; `address` keeps what was heard. Repeating
+    the call is safe. Never replaces a location the geocoder found.
+    """
+    min_lat, min_lon, max_lat, max_lon = settings.location_bounds
+    if not (min_lat <= payload.lat <= max_lat and min_lon <= payload.lon <= max_lon):
+        return _error(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "location_out_of_region",
+            "Coordinates are outside the region.",
+            bounds=[min_lat, min_lon, max_lat, max_lon],
+        )
+    outcome, incident = await incidents.set_inferred_location(
+        pool,
+        incident_id=incident_id,
+        address=payload.address,
+        lat=payload.lat,
+        lon=payload.lon,
+    )
+    if outcome == "not_found":
+        return _error(
+            status.HTTP_404_NOT_FOUND,
+            "incident_not_found",
+            f"Incident {incident_id} not found.",
+        )
+    if outcome == "geocoded" or incident is None:
+        return _error(
+            status.HTTP_409_CONFLICT,
+            "already_geocoded",
+            f"Incident {incident_id} already has a geocoded location.",
+        )
+    log.info(
+        "Inferred location for incident %s: %s (%.5f, %.5f)",
+        incident_id,
+        payload.address,
+        payload.lat,
+        payload.lon,
+    )
+    await publish_dispatch_incident_updated(incident)
+    return incident
 
 
 @router.post(

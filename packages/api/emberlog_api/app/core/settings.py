@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     # Longest a new incident waits for its location before being stored without
     # one. Keep it well under the transcriber's 10 s request timeout.
     geocoder_timeout_seconds: float = 3.0
+    # Inferred locations (PUT /incidents/{id}/location) must fall inside this
+    # box: min_lat, min_lon, max_lat, max_lon. Default covers Maricopa and
+    # Pinal counties.
+    location_bounds: tuple[float, float, float, float] = (32.4, -113.4, 34.1, -110.4)
 
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",

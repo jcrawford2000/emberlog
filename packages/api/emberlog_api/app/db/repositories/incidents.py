@@ -1,6 +1,6 @@
 import logging
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from psycopg.types.json import Json
 
@@ -19,11 +19,27 @@ VALUES (%(incident_id)s, %(event_type)s, %(created_at)s, %(payload)s)
 RETURNING id
 """
 
-SQL_SELECT_INCIDENT = """
-SELECT id, dispatched_at, special_call, units, channel, incident_type, address, source_audio, original_text, transcript, parsed, created_at, lat, lon, geocode_status
+# Columns read into IncidentOut, in the order _row_to_incident expects.
+INCIDENT_COLUMNS = """id, dispatched_at, special_call, units, channel, incident_type, address,
+       source_audio, original_text, transcript, parsed, created_at, lat, lon,
+       geocode_status, inferred_address"""
+
+SQL_SELECT_INCIDENT = f"""
+SELECT {INCIDENT_COLUMNS}
 FROM incidents
 WHERE id=%(id)s
 """
+
+# Never replaces a location the geocoder found.
+SQL_SET_INFERRED_LOCATION = f"""
+UPDATE incidents
+SET lat = %(lat)s, lon = %(lon)s, geocode_status = 'inferred',
+    inferred_address = %(address)s
+WHERE id = %(id)s AND geocode_status IS DISTINCT FROM 'ok'
+RETURNING {INCIDENT_COLUMNS}
+"""
+
+SQL_INCIDENT_EXISTS = "SELECT 1 FROM incidents WHERE id = %(id)s"
 
 log = logging.getLogger("emberlog_api.v1.db.repositories.incidents")
 
@@ -81,23 +97,51 @@ async def select_incident(pool, incident_id: int) -> IncidentOut:
             row = await cur.fetchone()
             if row is None:
                 raise IncidentNotFound(f"Incident {incident_id} not found")
-            return IncidentOut(
-                id=row[0],
-                dispatched_at=row[1],
-                special_call=row[2],
-                units=row[3],
-                channel=row[4],
-                incident_type=row[5],
-                address=row[6],
-                source_audio=row[7],
-                original_text=row[8],
-                transcript=row[9],
-                parsed=row[10],
-                created_at=row[11],
-                lat=row[12],
-                lon=row[13],
-                geocode_status=row[14],
-            )
+            return _row_to_incident(row)
+
+
+def _row_to_incident(row) -> IncidentOut:
+    return IncidentOut(
+        id=row[0],
+        dispatched_at=row[1],
+        special_call=row[2],
+        units=row[3],
+        channel=row[4],
+        incident_type=row[5],
+        address=row[6],
+        source_audio=row[7],
+        original_text=row[8],
+        transcript=row[9],
+        parsed=row[10],
+        created_at=row[11],
+        lat=row[12],
+        lon=row[13],
+        geocode_status=row[14],
+        inferred_address=row[15],
+    )
+
+
+SetLocationOutcome = Literal["updated", "not_found", "geocoded"]
+
+
+async def set_inferred_location(
+    pool, *, incident_id: int, address: str, lat: float, lon: float
+) -> tuple[SetLocationOutcome, IncidentOut | None]:
+    """Store an inferred location, unless the geocoder already placed the incident.
+
+    Returns ("updated", incident), ("not_found", None) or ("geocoded", None).
+    """
+    params = {"id": incident_id, "address": address, "lat": lat, "lon": lon}
+    async with pool.connection() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(SQL_SET_INFERRED_LOCATION, params)
+            row = await cur.fetchone()
+            if row is not None:
+                return "updated", _row_to_incident(row)
+            await cur.execute(SQL_INCIDENT_EXISTS, params)
+            if await cur.fetchone() is None:
+                return "not_found", None
+            return "geocoded", None
 
 
 async def list_incidents(
@@ -142,8 +186,7 @@ async def list_incidents(
     where_clause = f" WHERE {' AND '.join(filters)}" if filters else ""
 
     sql_select = f"""
-    SELECT id, dispatched_at, special_call, units, channel, incident_type, address,
-           source_audio, original_text, transcript, parsed, created_at, lat, lon, geocode_status
+    SELECT {INCIDENT_COLUMNS}
     FROM incidents{where_clause}
     ORDER BY dispatched_at DESC
     LIMIT %(limit)s OFFSET %(offset)s
@@ -164,25 +207,6 @@ async def list_incidents(
             log.debug("Selecting incidents with filters: %s", filters)
             await cur.execute(sql_select, params)
             rows = await cur.fetchall()
-            items = [
-                IncidentOut(
-                    id=row[0],
-                    dispatched_at=row[1],
-                    special_call=row[2],
-                    units=row[3],
-                    channel=row[4],
-                    incident_type=row[5],
-                    address=row[6],
-                    source_audio=row[7],
-                    original_text=row[8],
-                    transcript=row[9],
-                    parsed=row[10],
-                    created_at=row[11],
-                    lat=row[12],
-                    lon=row[13],
-                    geocode_status=row[14],
-                )
-                for row in rows
-            ]
+            items = [_row_to_incident(row) for row in rows]
 
     return items, total
