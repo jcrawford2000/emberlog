@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     # Allow CSV via env like EMBERLOG_AUDIO_EXTENSIONS=.wav,.mp3
     audio_extensions: tuple[str, ...] = (".wav", ".mp3")
     api_base_url: str = "http://localhost:8080/api/v1"
+    # The API's write key (its API_WRITE_KEY), sent as X-API-Key. Without it the
+    # API refuses new incidents and audio.
+    api_key: str = ""
     # Post incidents to the API. Set false to run outbox-only (e.g. shadow mode).
     api_sink_enabled: bool = True
     # After posting an incident, upload its dispatch's audio (Opus) so the web
