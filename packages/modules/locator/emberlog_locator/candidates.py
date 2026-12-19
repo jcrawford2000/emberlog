@@ -257,7 +257,15 @@ class Finder:
                 plain = " ".join(filter(None, self.parts[street][1:]))
                 best.setdefault(plain, (sound, plain))
             sides.append(list(best.values())[:12])
-        pairs = sorted(((a[0] + b[0]) / 2, a[1], b[1]) for a in sides[0] for b in sides[1])[::-1]
+        # A named freeway is certain, so it says nothing about how well the street was heard:
+        # such a crossing sounds only as alike as its street does.
+        exact = [freeway(text) is not None for text in pair]
+        def heard(a: tuple[float, str], b: tuple[float, str]) -> float:
+            if exact[0] != exact[1]:
+                return b[0] if exact[0] else a[0]
+            return (a[0] + b[0]) / 2
+
+        pairs = sorted((heard(a, b), a[1], b[1]) for a in sides[0] for b in sides[1])[::-1]
         found: dict[str, Candidate] = {}
         for sound, first, second in pairs[:TO_VERIFY]:
             points = self.geocoder.crossing(first, second)

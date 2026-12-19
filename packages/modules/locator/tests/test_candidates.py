@@ -46,6 +46,7 @@ class FakeCounty:
 
     candidates = lambda self, text: self.known.get(text, [])
     house = Geocoder.house
+    crossing = Geocoder.crossing
 
 
 class Houses(unittest.TestCase):
@@ -118,3 +119,24 @@ class RulePick(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FreewayCrossings(unittest.TestCase):
+    def find(self, address: str):
+        finder = Finder.__new__(Finder)
+        finder.streets = {"W Pinnacle Vista Trl": [[2000, 2098, 33.733, -112.122, "85085"]]}
+        finder.parts = {"W Pinnacle Vista Trl": read_street("W Pinnacle Vista Trl")}
+        finder.stations, finder.areas = {"1": (33.72, -112.12)}, {}
+        hit = {"address": "I-17 & W PINNACLE VISTA TRL, PHOENIX, AZ", "type": "StreetInt", "point": [33.733, -112.122]}
+        finder.geocoder = FakeCounty({"I-17 and Pinnacle Vista Trl": [hit]})
+        return finder.find({"address": address, "transcript": "", "units": ["Engine 1"]})
+
+    def test_the_freeway_does_not_make_a_weak_street_sound_good(self):
+        # "I-17 at milepost 246" was placed at Pinnacle Vista by the rules alone.
+        (found,) = self.find("I-17 and milepost")
+        self.assertLess(found.sound, 0.8)
+        self.assertEqual(found.sound, round(sound_alike("milepost", "Pinnacle Vista"), 2))
+
+    def test_a_street_heard_exactly_still_sounds_the_same(self):
+        (found,) = self.find("I-17 and Pinnacle Vista Trail")
+        self.assertEqual((found.address, found.sound), ("I-17 and Pinnacle Vista Trl", 1.0))
