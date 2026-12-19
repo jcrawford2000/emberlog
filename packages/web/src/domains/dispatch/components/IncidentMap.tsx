@@ -41,7 +41,7 @@ export function IncidentMap({ lat, lon, address, category, inferred = false }: I
     L.marker([lat, lon], {
       icon: L.divIcon({
         className: CATEGORY_TEXT_CLASS[category],
-        html: pinSvg(inferred),
+        html: pinSvg(category, inferred),
         iconSize: PIN_SIZE,
         iconAnchor: PIN_ANCHOR,
       }),

@@ -25,17 +25,18 @@ const FIT_PADDING: [number, number] = [40, 40];
 
 function pinHtml(pin: MapPin<DispatchIncident>, selected: boolean, pulsing: boolean): string {
   const count = pin.incidents.length;
+  const category = categoryOfIncidentType(pin.latest.incident_type);
   return (
-    '<div class="relative h-10 w-[30px]">' +
+    '<div class="relative h-8 w-8">' +
     (pulsing
-      ? '<span class="absolute left-1/2 top-3 h-8 w-8 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full bg-current opacity-60"></span>'
+      ? '<span class="absolute inset-0 animate-ping rounded-full bg-current opacity-60"></span>'
       : '') +
     (selected
-      ? '<span class="absolute left-1/2 top-3 h-9 w-9 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white"></span>'
+      ? '<span class="absolute -inset-1.5 rounded-full border-2 border-white"></span>'
       : '') +
-    pinSvg(pin.latest.inferred_address !== null) +
+    pinSvg(category, pin.latest.inferred_address !== null) +
     (count > 1
-      ? `<span class="absolute -right-2 -top-1 min-w-5 rounded-full bg-white px-1 text-center text-[11px] font-bold leading-5 text-slate-900">${count}</span>`
+      ? `<span class="absolute -right-2.5 -top-2.5 min-w-5 rounded-full bg-white px-1 text-center text-[11px] font-bold leading-5 text-slate-900">${count}</span>`
       : '') +
     '</div>'
   );
