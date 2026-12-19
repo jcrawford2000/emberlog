@@ -39,6 +39,7 @@
     {"stage": "incident_type",   "pattern": "\\bDilverson\\b",                            "replacement": "Ill Person",      "note": ""},
     {"stage": "incident_type",   "pattern": "\\band no medical\\b",                       "replacement": "Unknown Medical", "note": ""},
     {"stage": "incident_type",   "pattern": "\\bSalt\\b",                              "replacement": "Assault",         "note": "Whisper drops the leading 'As': 'Ladder 10 K-Deck 9 Salt 1921 West Clarendon Avenue' (incident 410319, 2026-12-18). Residual-only, so 'Salt River' addresses are untouched."},
+    {"stage": "incident_type",   "pattern": "\\bFresh\\s*Fire\\b",                    "replacement": "Fence Fire",      "note": "Incident 410329, 2026-12-18: 'Ladder 281 Fire Channel A12 Fresh Fire Boston Street and Catalina Street'."},
     {"stage": "incident_type",   "pattern": "\\bfree\\s*fire\\b",                         "replacement": "Tree Fire",       "note": "Whisper hears 'Tree fire' as 'Free fire'. Pattern previously read '\\free' (regex form-feed), so it never matched."},
     {"stage": "channel", "pattern": "\\bKDAC\\s*(\\d{1,2})\\b",           "replacement": "K-Deck \\1", "note": "Whisper hallucination: KDAC N → K-Deck N. Observed in both baseline and prompt-v2 runs."},
 {"stage": "channel", "pattern": "\\bKJAC\\s*(\\d{1,2})\\b",           "replacement": "K-Deck \\1", "note": "Whisper hallucination: KJAC N → K-Deck N."},

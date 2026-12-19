@@ -87,3 +87,14 @@ def test_czech_welfare_mishearing_corrected_to_check_welfare() -> None:
     c = clean_transcript(t)
     assert c.incident_type == "Check welfare"
     assert c.address == "1637 W Garfield St"
+
+
+def test_fresh_fire_mishearing_corrected_to_fence_fire() -> None:
+    # Incident 410329.
+    t = Transcript(
+        audio_path=Path("/x/a.wav"),
+        text="Ladder 281 Fire Channel A12 Fresh Fire Boston Street and Catalina Street "
+        "Ladder 281 Fire Channel A12",
+    )
+    c = clean_transcript(t)
+    assert c.incident_type == "Fence fire"
