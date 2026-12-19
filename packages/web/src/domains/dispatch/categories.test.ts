@@ -70,3 +70,9 @@ test('a call staged for PD is PD whatever its type', () => {
   assert.equal(categoryOfIncident(plain), 'EMS');
   assert.equal(isStagedForPd({ parsed: { stage_for_pd: 'yes' } }), false);
 });
+
+test('fence fires are Fire', () => {
+  assert.equal(categoryOfIncidentType('Fence fire'), 'Fire');
+  assert.equal(categoryOfIncidentType('Fence Fire'), 'Fire');
+  assert.equal(categoryOfIncidentType('wooden fence fire'), 'Fire');
+});
