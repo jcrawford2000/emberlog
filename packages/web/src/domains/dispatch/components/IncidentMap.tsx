@@ -2,6 +2,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef } from 'react';
 import { CATEGORY_TEXT_CLASS, type DispatchCategory } from '../categories';
+import { DARK_TILES_CLASS, MAX_ZOOM, PIN_ANCHOR, PIN_SIZE, TILE_ATTRIBUTION, TILE_URL, pinSvg } from '../mapStyle';
 
 interface IncidentMapProps {
   lat: number;
@@ -12,24 +13,7 @@ interface IncidentMapProps {
   inferred?: boolean;
 }
 
-const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const TILE_ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors';
-// OSM has no dark tiles: invert the light ones, then turn the hues back.
-const DARK_TILES_CLASS = '[filter:invert(1)_hue-rotate(180deg)_brightness(0.95)_contrast(0.9)]';
-
 const DEFAULT_ZOOM = 15;
-const MAX_ZOOM = 19;
-
-const PIN_SVG =
-  '<svg viewBox="0 0 24 32" width="30" height="40" aria-hidden="true">' +
-  '<path d="M12 1C5.9 1 1 5.9 1 12c0 8 11 19 11 19s11-11 11-19C23 5.9 18.1 1 12 1z" fill="currentColor" stroke="#fff" stroke-width="1.5"/>' +
-  '<circle cx="12" cy="12" r="4" fill="#fff"/></svg>';
-
-const INFERRED_PIN_SVG =
-  '<svg viewBox="0 0 24 32" width="30" height="40" aria-hidden="true">' +
-  '<path d="M12 1C5.9 1 1 5.9 1 12c0 8 11 19 11 19s11-11 11-19C23 5.9 18.1 1 12 1z" fill="#0f172a" fill-opacity="0.85" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2"/>' +
-  '<circle cx="12" cy="12" r="4" fill="currentColor"/></svg>';
 
 export function IncidentMap({ lat, lon, address, category, inferred = false }: IncidentMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -58,9 +42,9 @@ export function IncidentMap({ lat, lon, address, category, inferred = false }: I
     L.marker([lat, lon], {
       icon: L.divIcon({
         className: CATEGORY_TEXT_CLASS[category],
-        html: inferred ? INFERRED_PIN_SVG : PIN_SVG,
-        iconSize: [30, 40],
-        iconAnchor: [15, 40],
+        html: pinSvg(inferred),
+        iconSize: PIN_SIZE,
+        iconAnchor: PIN_ANCHOR,
       }),
       interactive: false,
       keyboard: false,
