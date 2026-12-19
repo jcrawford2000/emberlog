@@ -30,6 +30,7 @@
 
     {"stage": "incident_type", "pattern": "\\bService Hall\\b", "replacement": "Service Call", "note": "Whisper mishears 'Service Call' as 'Service Hall'."},
     {"stage": "incident_type",   "pattern": "\\bTech Welfare\\b",                         "replacement": "Check Welfare",   "note": ""},
+    {"stage": "incident_type",   "pattern": "\\bCzech\\s+Welfare\\b",                 "replacement": "Check Welfare",   "note": "Incident 410298, 2026-12-18: 'Engine 903 K-Deck 8 Czech Welfare 1637 West Garfield Street'."},
     {"stage": "incident_type",   "pattern": "\\bPark Problem\\b",                         "replacement": "Heart Problem",   "note": ""},
     {"stage": "incident_type",   "pattern": "\\bApart\\s*Fire\\b",                         "replacement": "Apartment Fire",  "note": "Both faster-whisper and whisper.cpp hear 'Apartment fire' as 'Apart fire' (call_227697, 2026-11-22)."},
     {"stage": "incident_type",   "pattern": "\\bJust Payne\\b",                           "replacement": "Chest Pain",      "note": ""},

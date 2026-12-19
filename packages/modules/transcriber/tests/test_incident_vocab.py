@@ -76,3 +76,14 @@ def test_salt_mishearing_corrected_to_assault(heard: str) -> None:
     c = clean_transcript(t)
     assert c.incident_type == "Assault"
     assert c.address == "1921 W Clarendon Ave"
+
+
+def test_czech_welfare_mishearing_corrected_to_check_welfare() -> None:
+    # Incident 410298.
+    t = Transcript(
+        audio_path=Path("/x/a.wav"),
+        text="Engine 903 K-Deck 8 Czech Welfare 1637 West Garfield Street Engine 903 K-Deck 8",
+    )
+    c = clean_transcript(t)
+    assert c.incident_type == "Check welfare"
+    assert c.address == "1637 W Garfield St"
