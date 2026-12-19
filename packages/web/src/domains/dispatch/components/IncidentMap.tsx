@@ -2,7 +2,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef } from 'react';
 import { CATEGORY_TEXT_CLASS, type DispatchCategory } from '../categories';
-import { DARK_TILES_CLASS, MAX_ZOOM, PIN_ANCHOR, PIN_SIZE, TILE_ATTRIBUTION, TILE_URL, pinSvg } from '../mapStyle';
+import { MAX_ZOOM, PIN_ANCHOR, PIN_SIZE, TILE_ATTRIBUTION, TILE_URL, pinSvg } from '../mapStyle';
 
 interface IncidentMapProps {
   lat: number;
@@ -36,7 +36,6 @@ export function IncidentMap({ lat, lon, address, category, inferred = false }: I
     map.attributionControl.setPrefix(false);
     L.tileLayer(TILE_URL, {
       attribution: TILE_ATTRIBUTION,
-      className: DARK_TILES_CLASS,
       maxZoom: MAX_ZOOM,
     }).addTo(map);
     L.marker([lat, lon], {

@@ -1,10 +1,13 @@
 // Map tiles and pins shared by the incident map and the feed map.
 
-export const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+// Stadia Alidade Smooth Dark: a muted dark basemap drawn from OSM data, made for overlaying pins.
+// {r} asks for @2x tiles on high-DPI screens. Keyless on localhost; production domains must be
+// registered on the Stadia account (no key goes in the URL).
+export const TILE_URL = 'https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png';
 export const TILE_ATTRIBUTION =
+  '&copy; <a href="https://stadiamaps.com/" target="_blank" rel="noreferrer">Stadia Maps</a> ' +
+  '&copy; <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">OpenMapTiles</a> ' +
   '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors';
-// OSM has no dark tiles: invert the light ones, then turn the hues back.
-export const DARK_TILES_CLASS = '[filter:invert(1)_hue-rotate(180deg)_brightness(0.95)_contrast(0.9)]';
 export const MAX_ZOOM = 19;
 
 export const PIN_SIZE: [number, number] = [30, 40];
