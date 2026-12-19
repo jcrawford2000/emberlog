@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import test from 'node:test';
 
-import { categoryOfIncidentType } from './categories.ts';
+import { categoryOfIncident, categoryOfIncidentType, isStagedForPd } from './categories.ts';
 
 test('categorizes exact incident type mappings', () => {
   assert.equal(categoryOfIncidentType('Structure Fire'), 'Fire');
@@ -48,4 +48,25 @@ test('categorizes other 9xx-style dispatch codes as EMS', () => {
 test('falls back to Other for unknown incident types', () => {
   assert.equal(categoryOfIncidentType('Unknown Dispatch Phrase'), 'Other');
   assert.equal(categoryOfIncidentType(''), 'Other');
+});
+
+test('violent calls are PD, not EMS', () => {
+  assert.equal(categoryOfIncidentType('Assault'), 'PD');
+  assert.equal(categoryOfIncidentType('Assualt'), 'PD');
+  assert.equal(categoryOfIncidentType('Stabbing'), 'PD');
+  assert.equal(categoryOfIncidentType('Shooting'), 'PD');
+  assert.equal(categoryOfIncidentType('Gunshot Wound'), 'PD');
+  assert.equal(categoryOfIncidentType('gunshot victim'), 'PD');
+  assert.equal(categoryOfIncidentType('GSW'), 'PD');
+  assert.equal(categoryOfIncidentType('Cutting'), 'EMS');
+});
+
+test('a call staged for PD is PD whatever its type', () => {
+  const staged = { incident_type: 'Overdose', parsed: { stage_for_pd: true } };
+  const plain = { incident_type: 'Overdose', parsed: {} };
+  assert.equal(isStagedForPd(staged), true);
+  assert.equal(isStagedForPd(plain), false);
+  assert.equal(categoryOfIncident(staged), 'PD');
+  assert.equal(categoryOfIncident(plain), 'EMS');
+  assert.equal(isStagedForPd({ parsed: { stage_for_pd: 'yes' } }), false);
 });
